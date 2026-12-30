@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "source": "handpan@1",
+  "target": "tiandian@preview-1",
+  "keys": [
+    "B",
+    "F",
+    "G",
+    "H",
+    "J",
+    "K",
+    "T",
+    "Y",
+    "U"
+  ],
+  "notation": [
+    "N",
+    "H",
+    "J",
+    "K",
+    "C",
+    "V",
+    "R",
+    "T",
+    "Y"
+  ],
+  "pitch": [
+    null,
+    null,
+    null,
+    "B",
+    "N",
+    "M",
+    "F",
+    "G",
+    "H"
+  ],
+  "timeUnit": "milliseconds",
+  "event": {
+    "pitch": 60,
+    "start": 1234,
+    "duration": 567,
+    "velocity": 0.75,
+    "trackId": "upper"
+  }
+}

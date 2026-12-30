@@ -11,6 +11,7 @@
     <ApplicationIcon>Assets/icon.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Assets/instruments.json" LogicalName="RocoPlayer.Instruments.json" />
     <EmbeddedResource Include="Assets/audio/handpan/v2/*.wav" LogicalName="RocoPlayer.Handpan.v2.%(Filename).wav" />
     <EmbeddedResource Include="../../scripts/packaging/dd-package-hashes.json" LogicalName="RocoPlayer.DdPackageHashes.json" />
     <InternalsVisibleTo Include="DesktopChecks" />

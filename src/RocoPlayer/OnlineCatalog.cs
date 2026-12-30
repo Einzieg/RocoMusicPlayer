@@ -6,11 +6,12 @@ using System.Web;
 
 namespace RocoPlayer;
 
-internal record OnlineSong(Guid Id, string Title, string Author, string Format, string Subtitle);
+internal record OnlineSong(Guid Id, string Title, string Author, string Format, string Subtitle,
+    Guid? VersionId = null, string? Instrument = null, string? Target = null, string? Mode = null, string? SourceOverride = null);
 internal record SearchPage(List<OnlineSong> Songs, bool HasNext);
-internal record DownloadedMidi(byte[] Bytes, string Title, Uri Source);
+internal record DownloadedMidi(byte[] Bytes, string Title, Uri Source, Guid? VersionId = null, string? Instrument = null);
 
-internal sealed class OnlineCatalog : IDisposable
+internal sealed partial class OnlineCatalog : IDisposable
 {
     internal static readonly Uri Site = new("https://rocomusic.cn");
     private const string StorageHost = "c9b792ad002485adae47482f4dba6a72.r2.cloudflarestorage.com";
@@ -24,6 +25,13 @@ internal sealed class OnlineCatalog : IDisposable
 
     internal async Task<SearchPage> SearchAsync(string query, int page, CancellationToken token)
     {
+        query = query.Trim();
+        if (query.Length > 2048) throw new ArgumentException("曲谱链接过长。");
+        try { return await SearchVersions(query,page,token); }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound && !Uri.TryCreate(query,UriKind.Absolute,out _))
+        {
+            // Older sites have no catalog service. Only a plain text search can use their HTML.
+        }
         if (query.Length > 100 || page is < 1 or > 10000) throw new ArgumentException("搜索词或页码无效");
         var uri = new Uri(Site, $"/library?q={Uri.EscapeDataString(query.Trim())}&page={page}");
         var root = await ReadPage(uri, token);

@@ -13,6 +13,9 @@ try {
         & $sdk run --project "tests/csharp-$suite" -c Release --no-build
         if ($LASTEXITCODE -ne 0) { throw "$suite 回归检查失败" }
     }
+    & $sdk run --project tests/csharp-desktop -c Release --no-build -- --instruments
+    if ($LASTEXITCODE -ne 0) { throw '多乐器离线检查失败' }
+
     foreach ($tool in 'Arrange','Calibrate') {
         & $sdk run --project "tools/RocoPlayer.$tool" -c Release --no-build -- --help
         if ($LASTEXITCODE -ne 0) { throw "$tool 命令行入口检查失败" }

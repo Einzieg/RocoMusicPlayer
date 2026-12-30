@@ -10,8 +10,8 @@ internal sealed class HandpanPreview : ISampleProvider
     private const int Channels = 2;
     private const int SecondsPerRecording = 6;
     private const int MaxVoices = 128;
-    private static readonly int[] RecordedPitches = [45, 52, 53, 55, 57, 59, 60, 62, 64];
-    private const string RecordedKeys = "BFGHJKTYU";
+    private static readonly int[] RecordedPitches = InstrumentCatalog.Handpan.DefaultMapping().Select(b => b.Pitch).ToArray();
+    private static readonly string RecordedKeys = string.Concat(InstrumentCatalog.Handpan.DefaultMapping().Select(b => b.Key));
     private readonly record struct Tuning(int Sample, double Rate, double Seconds);
     private readonly record struct Strike(long Start, long End, Tuning Tuning);
     private static readonly Tuning[] Tunings = Enumerable.Range(0, 128).Select(Tune).ToArray();

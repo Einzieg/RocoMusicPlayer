@@ -1,5 +1,5 @@
 <Window x:Class="RocoPlayer.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:RocoPlayer" Title="RocoPlayer · 九键乐器播放器"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:RocoPlayer" Title="RocoPlayer · 自动演奏"
  Width="1080" Height="720" MinWidth="860" MinHeight="600" Background="#F8F8F1" Foreground="#253E34"
  FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="14" WindowStartupLocation="CenterScreen"
  UseLayoutRounding="True" PreviewKeyDown="WindowKeyDown">
@@ -105,6 +105,16 @@
           <Button Grid.Column="1" x:Name="ExportButton" Content="导出九键 MIDI" Click="ExportClick" Padding="10,6" FontSize="12" VerticalAlignment="Center"/>
          </Grid>
          <Border Grid.Row="1" BorderBrush="{StaticResource Stroke}" BorderThickness="0,0,0,1" Margin="0,15,0,0">
+          <StackPanel>
+           <StackPanel x:Name="InstrumentBar" Visibility="Collapsed" Margin="0,0,0,6">
+            <WrapPanel>
+             <ComboBox x:Name="TargetInstrument" Width="200" Margin="0,0,6,4" AutomationProperties.Name="演奏乐器" SelectionChanged="InstrumentChanged"/>
+             <ComboBox x:Name="ArrangementMode" Width="108" Margin="0,0,6,4" AutomationProperties.Name="换谱方式" SelectionChanged="InstrumentChanged"/>
+             <ComboBox x:Name="SourceInstrument" Width="166" Margin="0,0,6,4" AutomationProperties.Name="原谱乐器" SelectionChanged="InstrumentChanged"/>
+             <Button x:Name="MissingPitch" Visibility="Collapsed" Padding="7,4" Click="LocateMissing"/>
+            </WrapPanel>
+            <TextBlock x:Name="InstrumentNotice" Style="{StaticResource Hint}" TextWrapping="Wrap"/>
+           </StackPanel>
           <DockPanel><TextBlock DockPanel.Dock="Right" Text="时间轴 · 秒" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
            <StackPanel x:Name="Versions" Orientation="Horizontal">
             <RadioButton x:Name="ArrangedVersion" Content="9 键谱" Style="{StaticResource NavTab}" Padding="3,7" Margin="0,0,16,0"
@@ -113,6 +123,7 @@
              GroupName="Version" Checked="NoteVersionChanged"/>
            </StackPanel>
           </DockPanel>
+          </StackPanel>
          </Border>
          <Grid Grid.Row="2" Margin="0,12,0,12"><Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <local:NoteTimeline x:Name="NoteRoll" ClipToBounds="True" AutomationProperties.Name="音符时间轴"/>
@@ -146,8 +157,8 @@
        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
        <TextBlock Text="RocoMusic 公开曲谱" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
        <StackPanel Grid.Column="1" Orientation="Horizontal">
-        <Grid Width="215"><TextBox x:Name="Query" MaxLength="100" Margin="0,0,6,0" KeyDown="QueryKeyDown" AutomationProperties.Name="在线曲名或作者"/>
-         <TextBlock Text="搜索曲名或作者" IsHitTestVisible="False" Margin="10,0" VerticalAlignment="Center">
+        <Grid Width="215"><TextBox x:Name="Query" MaxLength="2048" ToolTip="输入曲名、作者或粘贴主站曲谱链接，可指定文件版本" Margin="0,0,6,0" KeyDown="QueryKeyDown" AutomationProperties.Name="在线曲名或作者"/>
+         <TextBlock Text="曲名、作者或曲谱链接" IsHitTestVisible="False" Margin="10,0" VerticalAlignment="Center">
           <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Caption}"><Setter Property="Visibility" Value="Collapsed"/>
            <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=Query}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
           </Style></TextBlock.Style>
@@ -217,7 +228,7 @@
      <TextBlock Text="简谱与键位" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,7"/>
      <WrapPanel><TextBlock Text="简谱 BPM" Style="{StaticResource Field}"/><TextBox x:Name="Bpm" Width="68" AutomationProperties.Name="简谱 BPM"/>
       <TextBlock Text="简谱八度" Style="{StaticResource Field}" Margin="12,0,7,0"/><TextBox x:Name="Octave" Width="68" AutomationProperties.Name="简谱八度"/></WrapPanel>
-     <TextBlock Text="九键映射" Style="{StaticResource Caption}" Margin="0,9,0,1"/>
+     <TextBlock x:Name="MappingTitle" Text="乐器映射" Style="{StaticResource Caption}" Margin="0,9,0,1"/>
      <ItemsControl x:Name="Mappings"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate><DataTemplate><StackPanel Width="62"><TextBox Text="{Binding Key, UpdateSourceTrigger=PropertyChanged}" TextAlignment="Center" MaxLength="1" ToolTip="演奏键"/>
        <TextBox Text="{Binding Pitch, UpdateSourceTrigger=PropertyChanged}" TextAlignment="Center" MaxLength="3" ToolTip="MIDI 音高"/></StackPanel></DataTemplate></ItemsControl.ItemTemplate>
@@ -226,7 +237,7 @@
      <Border Style="{StaticResource Rule}"/>
      <TextBlock Text="游戏窗口" FontSize="16" FontWeight="SemiBold"/>
      <TextBlock x:Name="TargetInfo" Text="尚未捕获" Style="{StaticResource Hint}"/>
-     <WrapPanel><Button Content="实测九键音高…" Click="CalibrationClick" Margin="0,0,8,0"/><Button Content="DD 只读诊断" Click="DiagnosticsClick"/></WrapPanel>
+     <WrapPanel><Button x:Name="CalibrationButton" Content="实测乐器音高…" Click="CalibrationClick" Margin="0,0,8,0"/><Button Content="DD 只读诊断" Click="DiagnosticsClick"/></WrapPanel>
     </StackPanel></ScrollViewer></TabItem>
    </TabControl>
    <Grid x:Name="CompactPanel" Grid.Row="1" Background="{StaticResource PlayerSurface}" Visibility="Collapsed">

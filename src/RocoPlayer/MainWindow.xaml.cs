@@ -33,7 +33,7 @@ public partial class MainWindow : Window
     private WindowState normalState;
     private static readonly string[] Modes = ["order", "random", "repeat_one", "repeat_all"];
     private bool Busy => job != null || queue != null || switching || closing;
-    private bool PreviewOnly => SilentPreview.IsChecked == true;
+    private bool PreviewOnly => !library.Settings.Profile.CanPerform || SilentPreview.IsChecked == true;
 
     internal MainWindow(ScoreLibrary library, string directory, OnlineCatalog? catalog = null, Func<TargetWindow>? captureWindow = null)
     {
@@ -110,6 +110,8 @@ public partial class MainWindow : Window
     {
         RequireIdle();
         if (library.CurrentId == null) throw new InvalidOperationException("请先选择曲目");
+        InstrumentCatalog.RequireAvailable(library.Settings.Instrument);
+        if (!PreviewOnly) InstrumentCatalog.RequireOutput(library.Settings.Instrument);
         if (!PreviewOnly && target == null) throw new InvalidOperationException("请先点击左上角的「捕获游戏窗口」");
         StopAudition();
 
@@ -132,10 +134,14 @@ public partial class MainWindow : Window
                 token.ThrowIfCancellationRequested();
                 RefreshLibrary();
                 var s = library.Settings;
+                var keys = s.KeyMap;
+                if (item.Missing.Length > 0 || item.Score.Notes.Any(n => !keys.ContainsKey(n.Pitch)))
+                    throw new InvalidOperationException("编配仍有缺音，请先检查音高或选择智能适配。");
+                if (!preview) InstrumentCatalog.RequireOutput(s.Instrument);
                 if (first && !preview)
                 {
                     Status.Text = $"正在准备 {backend} 自动演奏…";
-                    await player.PrepareAsync(backend, s.KeyMap.Values, target, token);
+                    await player.PrepareAsync(backend, s.KeyMap.Values, target, token, s.Instrument);
                     token.ThrowIfCancellationRequested();
                     if (AutoCompact.IsChecked == true) SetCompact(true);
                 }
@@ -147,7 +153,7 @@ public partial class MainWindow : Window
                 {
                     await player.PlayAsync(item.Score, s.KeyMap, backend, target, preview,
                         s.Speed, s.Hold, first ? (preview ? 0 : s.Delay) : 3, token,
-                        activate: first, startPosition: playbackOffset);
+                        activate: first, startPosition: playbackOffset, instrument:s.Instrument);
                 }
                 finally { performing = false; }
                 token.ThrowIfCancellationRequested();
@@ -216,10 +222,17 @@ public partial class MainWindow : Window
     {
         bool idle = !Busy;
         Navigation.IsEnabled = LibraryBrowser.IsEnabled = OnlineBody.IsEnabled = AudioBody.IsEnabled = SettingsBody.IsEnabled = idle;
-        CaptureButton.IsEnabled = idle || capturing;
+        CaptureButton.IsEnabled = (idle && library.Settings.Profile.CanPerform) || capturing;
+        InstrumentBar.IsEnabled = job == null && !switching && !closing;
         Versions.IsEnabled = Seek.IsEnabled = ListenButton.IsEnabled = ExportButton.IsEnabled =
             RemoveScore.IsEnabled = SourceListen.IsEnabled = idle && detail != null;
         PlayButton.IsEnabled = CompactPlay.IsEnabled = job == null && !switching && !closing && detail != null;
+        bool unavailable = !library.Settings.Profile.Verified && !InstrumentCatalog.PreviewEnabled;
+        if (detail is not null && (detail.Missing.Length > 0 || !library.IsCurrent(detail) || unavailable))
+        {
+            ExportButton.IsEnabled = false;
+            if (queue == null) PlayButton.IsEnabled = CompactPlay.IsEnabled = false;
+        }
         PreviousButton.IsEnabled = NextButton.IsEnabled = job == null && !switching && !closing && visibleIds.Length > 0;
         CommitText.IsEnabled = idle;
         CancelJob.Visibility = job != null && !capturing ? Visibility.Visible : Visibility.Collapsed;

@@ -26,8 +26,10 @@ public sealed class PlaybackEngine : IDisposable
     public PlaybackStatus Status => status;
     public bool IsRunning { get { lock (gate) return !worker.IsCompleted; } }
 
-    public Task PrepareAsync(string backend, IEnumerable<string> keys, TargetWindow? target, CancellationToken token)
+    public Task PrepareAsync(string backend, IEnumerable<string> keys, TargetWindow? target, CancellationToken token,
+        string instrument = InstrumentCatalog.Default)
     {
+        InstrumentCatalog.RequireOutput(instrument);
         if (target == null || target.State == "closed") throw new InvalidOperationException("请先捕获游戏窗口");
         var selected = keys.Select(PlaybackPlan.NormalizeKey).Distinct().ToArray();
         return StartWorker(stopToken =>
@@ -54,8 +56,16 @@ public sealed class PlaybackEngine : IDisposable
 
     public Task PlayAsync(Score score, IReadOnlyDictionary<int, string> mapping, string backend, TargetWindow? target,
         bool preview = false, double speed = 1, double holdMs = 60, double delay = 3,
-        CancellationToken cancellationToken = default, bool activate = true, double startPosition = 0)
+        CancellationToken cancellationToken = default, bool activate = true, double startPosition = 0, string? instrument = null)
     {
+        var profile = InstrumentCatalog.Get(instrument ?? score.InstrumentRef ?? InstrumentCatalog.Default);
+        if (score.InstrumentRef is not null && profile.Ref != score.InstrumentRef)
+            throw new InvalidOperationException("演奏乐器与当前编配不一致，请重新编配。");
+        if (!preview)
+        {
+            InstrumentCatalog.RequireOutput(profile.Ref);
+            if (mapping.Count != profile.Keys.Length) throw new InvalidOperationException("乐器按键数量不符。");
+        }
         if (!preview && (target is null || target.State == "closed"))
             throw new InvalidOperationException("请先捕获游戏窗口");
         if (!double.IsFinite(delay) || delay is < 0 or > 30)
@@ -63,7 +73,8 @@ public sealed class PlaybackEngine : IDisposable
 
         return StartPerformance(token =>
         {
-            var plan = PlaybackPlan.Compile(score, mapping, speed, holdMs, startPosition);
+            var plan = PlaybackPlan.Compile(score, mapping, speed, holdMs, startPosition,
+                sustain: profile.Trigger == "sustain" || (preview && profile.Trigger == "unknown"), polyphony: profile.Polyphony);
             token.ThrowIfCancellationRequested();
             var input = preview ? null : KeyboardInput.Prepare(backend, plan.Events.Select(e => e.Key).Distinct(), token);
             token.ThrowIfCancellationRequested();
@@ -73,8 +84,10 @@ public sealed class PlaybackEngine : IDisposable
         }, delay, false, cancellationToken);
     }
 
-    public Task TapAsync(string key, string backend, TargetWindow target, double holdMs, CancellationToken cancellationToken)
+    public Task TapAsync(string key, string backend, TargetWindow target, double holdMs, CancellationToken cancellationToken,
+        string instrument = InstrumentCatalog.Default)
     {
+        InstrumentCatalog.RequireOutput(instrument);
         key = PlaybackPlan.NormalizeKey(key);
         if (!double.IsFinite(holdMs) || holdMs is <= 0 or > 2000) throw new ArgumentOutOfRangeException(nameof(holdMs));
         return StartPerformance(token =>

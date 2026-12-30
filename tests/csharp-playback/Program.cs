@@ -26,8 +26,25 @@ Check(offsetPlan.Events.Count(e => e.Down && e.Time == 0) == 2 && Math.Abs(offse
 var rest = PlaybackPlan.Compile(score with { Duration = 1 }, keys, 1, 150, .6);
 Check(rest.Events.Length == 0 && Math.Abs(rest.Duration - .4) < 1e-9, "从末尾休止处播放");
 HandpanChecks.Run();
+var sustained = new Score("时值模拟", [new(0,1.5,60),new(.5,1,60),new(0,1.5,64)],1.5)
+    { InstrumentRef = "tiandian@preview-1" };
+var heldPlan = PlaybackPlan.Compile(sustained, keys, 2, 60, .25, sustain:true);
+Check(heldPlan.Events.Count(e=>e.Time==0&&e.Down)==2,"跳入长音须保留剩余时值");
+var retrigger = heldPlan.Events.Where(e=>e.Key=="F"&&e.Time==.125).ToArray();
+Check(retrigger.Length==2 && !retrigger[0].Down && retrigger[1].Down,"同键重按先松后按");
+Check(heldPlan.Events[^1].Time==.625 && !heldPlan.Events[^1].Down,"长音不得沿用敲击上限");
+try { PlaybackPlan.Compile(sustained,keys,1,60,polyphony:1); throw new Exception("并发限制失效"); }
+catch (ArgumentException ex) when(ex.Message.Contains("同时发声")) { }
 
 using var engine = new PlaybackEngine();
+try { await engine.PrepareAsync("missing",keys.Values,null,default,sustained.InstrumentRef); throw new Exception("实验配置不得准备输入"); }
+catch (InvalidOperationException ex) when(ex.Message.Contains("校准")) { }
+try { await engine.PlayAsync(sustained,keys,"missing",null); throw new Exception("实验配置不得发出按键"); }
+catch (InvalidOperationException ex) when(ex.Message.Contains("校准")) { }
+try { await engine.PlayAsync(sustained,keys,"missing",null,instrument:InstrumentCatalog.Default); throw new Exception("禁止更改配置绕过实验限制"); }
+catch (InvalidOperationException ex) when(ex.Message.Contains("不一致")) { }
+await engine.PlayAsync(sustained,keys,"missing",null,preview:true,delay:0,speed:4).WaitAsync(TimeSpan.FromSeconds(5));
+Check(engine.Status.State=="finished" && engine.Status.Pressed.Length==0,"按时值模拟后按键应全部释放");
 await engine.PlayAsync(score, keys, "missing", null, preview: true, delay: 0).WaitAsync(TimeSpan.FromSeconds(5));
 Check(engine.Status.State == "finished" && engine.Status.Pressed.Length == 0, "无设备预览未完成");
 

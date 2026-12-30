@@ -13,9 +13,15 @@ public sealed record Score(string Title, IReadOnlyList<Note> Notes, double Durat
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int[]? PercussionTracks { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? InstrumentRef { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Conversion { get; init; }
 
     internal void Validate()
     {
+        if (InstrumentRef is not null) InstrumentCatalog.Get(InstrumentRef);
+        if (Conversion is not null) InstrumentCatalog.ModeLabel(Conversion);
         if (Notes is null || Notes.Count is < 1 or > 100_000 || !double.IsFinite(Duration) || Duration <= 0)
             throw new InvalidDataException("乐谱时长或音符数量无效");
         foreach (var n in Notes)
@@ -93,7 +99,7 @@ internal sealed class TracksConverter : JsonConverter<IReadOnlyDictionary<int, s
 
 public sealed record Binding(int Pitch, string Key);
 
-public sealed record PlayerSettings
+public sealed partial record PlayerSettings
 {
     public double Speed { get; init; } = 1;
     public double Hold { get; init; } = 60;
@@ -102,7 +108,7 @@ public sealed record PlayerSettings
     public int Octave { get; init; } = 3;
     public string Backend { get; init; } = "DD";
     public IReadOnlyList<Binding> Mapping { get; init; } =
-        new[] { 45, 52, 53, 55, 57, 59, 60, 62, 64 }.Zip("BFGHJKTYU", (p, k) => new Binding(p, k.ToString())).ToArray();
+        InstrumentCatalog.Handpan.DefaultMapping();
 
     [JsonIgnore] public IReadOnlyDictionary<int, string> KeyMap =>
         Mapping.ToDictionary(b => b.Pitch, b => b.Key.Trim().ToUpperInvariant());
@@ -114,11 +120,9 @@ public sealed record PlayerSettings
             !double.IsFinite(Delay) || Delay is < 0 or > 30 || !double.IsFinite(Bpm) || Bpm is < 20 or > 300 ||
             Octave is < 0 or > 8 || Backend is not ("DD" or "Win32"))
             throw new InvalidDataException("播放设置超出范围");
-        if (Mapping is null || Mapping.Count != 9 || Mapping.Any(b => b is null || b.Pitch is < 0 or > 127 ||
-                b.Key is null || !Regex.IsMatch(b.Key.Trim(), "^[a-zA-Z0-9]$")) ||
-            Mapping.Select(b => b.Pitch).Distinct().Count() != 9 ||
-            Mapping.Select(b => b.Key.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 9)
-            throw new InvalidDataException("请配置九个互不重复的音高及字母或数字键");
+        ValidatePreset(Profile, new(Mapping, Hold, Octave, Conversion));
+        if (Presets is null) throw new InvalidDataException("缺少乐器按键设置");
+        foreach (var (reference, preset) in Presets) ValidatePreset(InstrumentCatalog.Get(reference), preset);
     }
 }
 
@@ -144,7 +148,8 @@ public static partial class ScoreIO
     {
         var ext = Path.GetExtension(path).ToLowerInvariant();
         if (ext is ".mid" or ".midi") return LoadMidi(path);
-        if (ext != ".txt") throw new InvalidDataException("请导入 TXT / MID / MIDI 文件");
+        if (ext == ".json") return LoadExchange(path);
+        if (ext != ".txt") throw new InvalidDataException("请导入 TXT / MID / MIDI 或洛克乐谱 JSON 文件");
         if (new FileInfo(path).Length > 4 * 1024 * 1024) throw new InvalidDataException("文本简谱不能超过 4 MB");
         return ParseText(File.ReadAllText(path, new System.Text.UTF8Encoding(false, true)),
             settings.Bpm, Path.GetFileNameWithoutExtension(path), settings.Octave);
@@ -155,6 +160,8 @@ public static partial class ScoreIO
         if (!double.IsFinite(bpm) || bpm is < 20 or > 300 || octave is < 0 or > 8)
             throw new ArgumentException("BPM 应为 20～300，八度应为 0～8");
         if (text.Length > 4 * 1024 * 1024) throw new InvalidDataException("文本简谱不能超过 4 MB");
+        if (text.TrimStart('\uFEFF').StartsWith("# ", StringComparison.Ordinal) &&
+            text.Contains("# 起始秒\t时长秒\t键位\t音高\t轨道", StringComparison.Ordinal)) return ParseKeyText(text);
         var notes = new List<Note>();
         int previous = -1, lineNumber = 0;
         double cursor = 0;

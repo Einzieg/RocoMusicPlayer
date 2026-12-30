@@ -91,10 +91,11 @@ public partial class MainWindow
     private async void CalibrationClick(object sender, RoutedEventArgs e) => await GuardAsync(async () =>
     {
         RequireIdle();
+        InstrumentCatalog.RequireOutput(library.Settings.Instrument);
         var window = target ?? throw new InvalidOperationException("请先捕获游戏窗口");
         var s = library.Settings;
         if (s.Backend != "DD") throw new InvalidOperationException("请先选择并保存 DD 输入后端");
-        if (MessageBox.Show(this, $"将向「{window.Title}」发送九个测试键并录制默认输出。请关闭背景音乐，确认后在 3 秒内切回游戏。F10 可中止。",
+        if (MessageBox.Show(this, $"将向「{window.Title}」发送 {s.Mapping.Count} 个测试键并录制默认输出。请关闭背景音乐，确认后在 3 秒内切回游戏。F10 可中止。",
             "实测键位", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         await JobAsync("请在 3 秒内切回游戏…", async token =>
         {

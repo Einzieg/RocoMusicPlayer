@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../src/RocoPlayer/Assets/instruments.json" LogicalName="RocoPlayer.Instruments.json" />
     <Compile Include="../../src/RocoPlayer/Music/*.cs" Link="Music/%(Filename)%(Extension)" />
     <Compile Include="../../src/RocoPlayer/Playback/PlaybackPlan.cs" Link="PlaybackPlan.cs" />
   </ItemGroup>

@@ -44,11 +44,17 @@ public partial class MainWindow
         if (((Button)sender).DataContext is not OnlineSong song) return;
         await JobAsync("正在下载并校验 MIDI…", async token =>
         {
-            var midi = await catalog.DownloadAsync(song.Id, token);
+            var midi = await catalog.DownloadAsync(song, token);
             var hash = Convert.ToHexString(SHA256.HashData(midi.Bytes)).ToLowerInvariant();
             var id = song.Id.ToString();
-            if (library.Items.Any(i => IsSameDownload(i, id, hash)))
+            if (library.Items.FirstOrDefault(i => IsSameDownload(i, id, hash, midi.VersionId)) is { } existing)
             {
+                if (song.Target is not null || song.Mode is not null || song.SourceOverride is not null)
+                {
+                    await Task.Run(() => library.ReopenDownload(existing.Id, song.SourceOverride ?? midi.Instrument,
+                        song.Target, song.Mode, token), token);
+                    Imported();
+                }
                 Status.Text = "该版本已在谱库中";
                 return;
             }
@@ -59,19 +65,20 @@ public partial class MainWindow
             try
             {
                 await File.WriteAllBytesAsync(temporary, midi.Bytes, token);
-                var score = await Task.Run(() => ScoreIO.LoadMidi(temporary) with { Title = midi.Title }, token);
+                var score = await Task.Run(() => ScoreIO.LoadMidi(temporary) with { Title = midi.Title, InstrumentRef = midi.Instrument }, token);
                 token.ThrowIfCancellationRequested();
                 if (!File.Exists(path)) { File.Move(temporary, path); created = true; }
-                var provenance = JsonSerializer.SerializeToElement(new { site = "https://rocomusic.cn", score_id = id, url = midi.Source.AbsoluteUri, sha256 = hash });
-                await Task.Run(() => library.Add(score, path, token: token, metadata: new() { ["provenance"] = provenance }), token);
+                var provenance = JsonSerializer.SerializeToElement(new { site = "https://rocomusic.cn", score_id = id, version_id = midi.VersionId, recommended_instrument=midi.Instrument, url = midi.Source.AbsoluteUri, sha256 = hash });
+                await Task.Run(() => library.Add(score, path, token: token, metadata: new() { ["provenance"] = provenance }, targetInstrument:song.Target, mode:song.Mode, sourceInstrument:song.SourceOverride), token);
             }
             catch { if (created) File.Delete(path); throw; }
             finally { File.Delete(temporary); }
             Imported();
         });
     });
-    private static bool IsSameDownload(LibraryItem item, string id, string hash) =>
+    private static bool IsSameDownload(LibraryItem item, string id, string hash, Guid? versionId) =>
         item.Extra?.TryGetValue("provenance", out var provenance) == true && provenance.ValueKind == JsonValueKind.Object &&
         provenance.TryGetProperty("score_id", out var oldId) && oldId.ToString() == id &&
+        (!versionId.HasValue || !provenance.TryGetProperty("version_id",out var oldVersion) || oldVersion.ToString()==versionId.ToString()) &&
         provenance.TryGetProperty("sha256", out var digest) && digest.ToString() == hash;
 }

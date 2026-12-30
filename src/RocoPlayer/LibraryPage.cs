@@ -79,7 +79,7 @@ public partial class MainWindow
         }
         finally { refreshing = false; }
         SongCount.Text = query.Length == 0 ? $"{rows.Length} 首曲谱" : $"{visibleIds.Length} / {rows.Length} 首曲谱";
-        EmptyResults.Text = rows.Length == 0 ? "导入 MIDI、TXT 文件，或添加一首简谱。" : "没有找到匹配的曲谱";
+        EmptyResults.Text = rows.Length == 0 ? "导入 MIDI、TXT、洛克乐谱 JSON，或添加简谱。" : "没有找到匹配的曲谱";
         EmptyResults.Visibility = visibleIds.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
     private void ShowDetail()
@@ -91,7 +91,8 @@ public partial class MainWindow
             DetailScroll.ScrollToTop();
         }
         detail = selected?.Item;
-        if (detail != null && !(detail.Mapping ?? []).SequenceEqual(library.Settings.Mapping) && !Busy)
+        SyncInstrument();
+        if (detail != null && !library.IsCurrent(detail) && !Busy)
         {
             var id = detail.Id;
             _ = GuardAsync(() => JobAsync("正在按新键位重新编配…", async token =>
@@ -241,6 +242,7 @@ public partial class MainWindow
     }
     private void Imported()
     {
+        LoadSettings();
         navigator.Reset();
         if (TextEditor.IsVisible) CloseTextEditor(clear: true);
         Filter.Clear();
@@ -251,11 +253,11 @@ public partial class MainWindow
     private async void ImportClick(object sender, RoutedEventArgs e) => await GuardAsync(async () =>
     {
         RequireIdle();
-        var dialog = new OpenFileDialog { Filter = "曲谱|*.mid;*.midi;*.txt", Title = "导入曲谱" };
+        var dialog = new OpenFileDialog { Filter = "曲谱|*.mid;*.midi;*.txt;*.json", Title = "导入曲谱" };
         if (dialog.ShowDialog(this) == true)
         {
             var settings = library.Settings;
-            await JobAsync("正在导入并适配九键…", t => AddAsync(() => ScoreIO.Load(dialog.FileName, settings), dialog.FileName, t));
+            await JobAsync("正在读取曲谱和乐器信息…", t => AddAsync(() => ScoreIO.Load(dialog.FileName, settings), dialog.FileName, t));
         }
     });
     private async void TextImportClick(object sender, RoutedEventArgs e) => await GuardAsync(async () =>
@@ -287,7 +289,10 @@ public partial class MainWindow
     {
         RequireIdle();
         var item = SelectedDetail();
+        if (item.Missing.Length != 0 || !library.IsCurrent(item)) throw new InvalidOperationException("请先处理缺音，再导出编配。");
         var title = string.Concat(item.Title.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        if (InstrumentCatalog.PreviewEnabled)
+            title += "-" + library.Settings.Profile.Name + "-" + InstrumentCatalog.ModeLabel(library.Settings.Conversion);
         var dialog = new SaveFileDialog { Filter = "MIDI|*.mid;*.midi", DefaultExt = ".mid", FileName = title + ".mid" };
         if (dialog.ShowDialog(this) != true) return;
         ScoreIO.ExportMidi(item.Score, dialog.FileName);
@@ -308,7 +313,7 @@ public partial class MainWindow
         listening = task;
         listeningToSource = source;
         ListenButton.Content = "停止试听";
-        Status.Text = $"{(source ? "原音频" : "手碟实录")} · {item.Title}";
+        Status.Text = $"{(source ? "原音频" : library.Settings.Profile.CanPerform ? "手碟实录" : "手碟音色参考")} · {item.Title}";
         try
         {
             await task;

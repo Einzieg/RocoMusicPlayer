@@ -6,8 +6,10 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../src/RocoPlayer/Assets/instruments.json" LogicalName="RocoPlayer.Instruments.json" />
     <Compile Include="../../src/RocoPlayer/Music/*.cs" Link="Music/%(Filename)%(Extension)" />
     <None Include="../../docs/samples/twinkle.txt" Link="twinkle.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="fixtures/instrument-map.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="fixtures/studio-import.mid" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

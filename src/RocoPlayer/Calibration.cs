@@ -12,11 +12,12 @@ internal static class Calibration
     internal static async Task<List<Binding>> MeasureAsync(PlayerSettings settings, PlaybackEngine player,
         TargetWindow target, string folder, IProgress<string> progress, CancellationToken token)
     {
+        InstrumentCatalog.RequireOutput(settings.Instrument);
         var measurements = new List<MeasuredNote>();
         Directory.CreateDirectory(folder);
         foreach (var binding in settings.Mapping)
         {
-            progress.Report($"正在校准 {measurements.Count + 1} / 9 · {binding.Key}");
+            progress.Report($"正在校准 {measurements.Count + 1} / {settings.Mapping.Count} · {binding.Key}");
             await WaitInForeground(800, target, token);
             using var capture = new WasapiLoopbackCapture();
             using var recording = new MemoryStream();
@@ -30,7 +31,7 @@ internal static class Calibration
             capture.StartRecording();
             try
             {
-                await player.TapAsync(binding.Key, settings.Backend, target, 60, token);
+                await player.TapAsync(binding.Key, settings.Backend, target, 60, token, settings.Instrument);
                 await WaitInForeground(800, target, token);
             }
             finally

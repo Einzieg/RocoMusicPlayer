@@ -70,20 +70,21 @@ public sealed class NoteTimeline : FrameworkElement
     private DrawingGroup DrawScore(Score value, double width, double height)
     {
         var labels = mapping?.ToDictionary(b => b.Pitch, b => b.Key);
-        var pitches = (labels?.Keys.AsEnumerable() ?? value.Notes.Select(n => n.Pitch)).Distinct().OrderDescending().ToArray();
+        var pitches = (labels?.Keys.AsEnumerable() ?? []).Concat(value.Notes.Select(n => n.Pitch)).Distinct().OrderDescending().ToArray();
         var rows = pitches.Select((p, i) => (p, i)).ToDictionary(row => row.p, row => row.i);
         double lane = height / pitches.Length, span = width - Gutter;
         var result = new DrawingGroup();
         using (var canvas = result.Open())
         {
-            int labelStep = labels == null ? Math.Max(1, (int)Math.Ceiling(14 / lane)) : 1;
+            int labelStep = labels != null && pitches.Length == labels.Count ? 1 : Math.Max(1, (int)Math.Ceiling(14 / lane));
+            double fontSize = labelStep > 1 ? 10 : Math.Clamp(lane * .8, 8, 11);
             for (int i = 0; i < pitches.Length; i += labelStep)
             {
                 double y = i * lane;
                 canvas.DrawLine(gridLine, new(Gutter, y + .5), new(width, y + .5));
                 string caption = labels?.GetValueOrDefault(pitches[i]) ?? ScoreIO.PitchName(pitches[i]);
                 var text = new FormattedText(caption, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                    labelFace, 10, playhead.Brush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                    labelFace, fontSize, playhead.Brush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
                 canvas.DrawText(text, new(0, Math.Clamp(y + (lane - text.Height) / 2, 0, Math.Max(0, height - text.Height))));
             }
             for (int i = 0; i <= 8; i++)

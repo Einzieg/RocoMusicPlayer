@@ -52,6 +52,7 @@ internal static class Program
                 "com.rockmusic.workspace-player");
             var library = new ScoreLibrary(folder, Path.Combine(home, "music_settings.json"));
             var settings = library.Settings with { Backend = "DD" };
+            InstrumentCatalog.RequireOutput(settings.Instrument);
             output ??= Path.Combine(home, "artifacts", "calibration", DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
             using var stop = new CancellationTokenSource();
             ConsoleCancelEventHandler ctrlC = (_, e) => { e.Cancel = true; stop.Cancel(); };
@@ -65,7 +66,7 @@ internal static class Program
                 if (focus) await target.ActivateAsync(stop.Token);
                 if (delay > 0) { Console.WriteLine($"{delay} 秒后开始，请切到目标窗口"); await Task.Delay(TimeSpan.FromSeconds(delay), stop.Token); }
                 if (target.State != "ready") throw new InvalidOperationException("目标窗口未处于前台");
-                await player.PrepareAsync("DD", settings.KeyMap.Values, target, stop.Token);
+                await player.PrepareAsync("DD", settings.KeyMap.Values, target, stop.Token, settings.Instrument);
                 await Calibration.MeasureAsync(settings, player, target, output, new ConsoleProgress(), stop.Token);
                 Console.WriteLine($"测量结果：{output}");
                 return 0;

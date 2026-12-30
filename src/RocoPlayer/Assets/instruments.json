@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "profiles": [
+    {
+      "id": "handpan",
+      "revision": "1",
+      "name": "手碟",
+      "tonic": 48,
+      "verified": true,
+      "voice": "handpan-v2",
+      "trigger": "strike",
+      "polyphony": null,
+      "rows": [
+        "TYU",
+        "FGHJK",
+        "B"
+      ],
+      "keys": [
+        { "id": "n6l", "pitch": 45, "key": "B", "digit": 6, "octave": -1, "evidence": "measured" },
+        { "id": "n3m", "pitch": 52, "key": "F", "digit": 3, "octave": 0, "evidence": "measured" },
+        { "id": "n4m", "pitch": 53, "key": "G", "digit": 4, "octave": 0, "evidence": "measured" },
+        { "id": "n5m", "pitch": 55, "key": "H", "digit": 5, "octave": 0, "evidence": "measured" },
+        { "id": "n6m", "pitch": 57, "key": "J", "digit": 6, "octave": 0, "evidence": "measured" },
+        { "id": "n7m", "pitch": 59, "key": "K", "digit": 7, "octave": 0, "evidence": "measured" },
+        { "id": "n1h", "pitch": 60, "key": "T", "digit": 1, "octave": 1, "evidence": "measured" },
+        { "id": "n2h", "pitch": 62, "key": "Y", "digit": 2, "octave": 1, "evidence": "measured" },
+        { "id": "n3h", "pitch": 64, "key": "U", "digit": 3, "octave": 1, "evidence": "measured" }
+      ]
+    },
+    {
+      "id": "tiandian",
+      "revision": "preview-1",
+      "name": "天钿变声器",
+      "tonic": 60,
+      "verified": false,
+      "voice": null,
+      "trigger": "unknown",
+      "polyphony": null,
+      "rows": [
+        "RTYUI",
+        "FGHJK",
+        "CVBNM"
+      ],
+      "keys": [
+        { "id": "n5l", "pitch": 55, "key": "B", "digit": 5, "octave": -1, "evidence": "inferred" },
+        { "id": "n6l", "pitch": 57, "key": "N", "digit": 6, "octave": -1, "evidence": "inferred" },
+        { "id": "n7l", "pitch": 59, "key": "M", "digit": 7, "octave": -1, "evidence": "inferred" },
+        { "id": "n1m", "pitch": 60, "key": "F", "digit": 1, "octave": 0, "evidence": "inferred" },
+        { "id": "n2m", "pitch": 62, "key": "G", "digit": 2, "octave": 0, "evidence": "inferred" },
+        { "id": "n3m", "pitch": 64, "key": "H", "digit": 3, "octave": 0, "evidence": "inferred" },
+        { "id": "n4m", "pitch": 65, "key": "J", "digit": 4, "octave": 0, "evidence": "inferred" },
+        { "id": "n5m", "pitch": 67, "key": "K", "digit": 5, "octave": 0, "evidence": "inferred" },
+        { "id": "n6m", "pitch": 69, "key": "C", "digit": 6, "octave": 0, "evidence": "inferred" },
+        { "id": "n7m", "pitch": 71, "key": "V", "digit": 7, "octave": 0, "evidence": "inferred" },
+        { "id": "n1h", "pitch": 72, "key": "R", "digit": 1, "octave": 1, "evidence": "measured" },
+        { "id": "n2h", "pitch": 74, "key": "T", "digit": 2, "octave": 1, "evidence": "measured" },
+        { "id": "n3h", "pitch": 76, "key": "Y", "digit": 3, "octave": 1, "evidence": "measured" },
+        { "id": "n4h", "pitch": 77, "key": "U", "digit": 4, "octave": 1, "evidence": "inferred" },
+        { "id": "n5h", "pitch": 79, "key": "I", "digit": 5, "octave": 1, "evidence": "inferred" }
+      ]
+    }
+  ]
+}

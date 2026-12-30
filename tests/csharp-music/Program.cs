@@ -10,6 +10,7 @@ static void Check(bool value, string description)
 var directory = Directory.CreateTempSubdirectory("roco-library-check-");
 try
 {
+    InstrumentChecks.Run(directory.FullName);
     var path = Path.Combine(directory.FullName, "tempo.mid");
     var settings = new PlayerSettings();
     var demo = ScoreIO.Load(Path.Combine(AppContext.BaseDirectory, "twinkle.txt"), settings);

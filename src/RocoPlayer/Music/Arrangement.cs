@@ -5,7 +5,7 @@ namespace RocoPlayer.Music;
 internal static partial class Arrangement
 {
     internal const string ImportTexture = "rocomusic";
-    internal sealed record Result(Score Score, string Summary, int? LeadTrack);
+    internal sealed record Result(Score Score, string Summary, int? LeadTrack, int[]? Missing = null);
     private sealed record Pair(Note Source, Note Fitted);
 
     public static Result Create(Score source, PlayerSettings settings, string texture, int? leadTrack,
@@ -13,6 +13,9 @@ internal static partial class Arrangement
     {
         token.ThrowIfCancellationRequested();
         source.Validate();
+        settings.Validate();
+        if (settings.Conversion != "smart" || settings.Instrument != InstrumentCatalog.Default)
+            return ConvertInstrument(source, settings, token);
         var keys = settings.Mapping.Select(b => b.Pitch).Order().ToArray();
         if (texture == ImportTexture) return AdaptImport(source, keys, token);
         int shift;
@@ -53,12 +56,12 @@ internal static partial class Arrangement
         return 4 * Math.Min(chromatic, 12 - chromatic) + .12 * distance;
     }
 
-    private static IEnumerable<int> BestShifts(List<Note> notes, int[] keys)
+    private static IEnumerable<int> BestShifts(List<Note> notes, int[] keys, int limit = 127)
     {
         Dictionary<int, double> weights = [];
         foreach (var note in notes)
             weights[note.Pitch] = weights.GetValueOrDefault(note.Pitch) + .5 + Math.Min(note.Duration, 1);
-        int start = Math.Max(-127, keys[0] - weights.Keys.Max() - 12), end = Math.Min(127, keys[^1] - weights.Keys.Min() + 12);
+        int start = Math.Clamp(keys[0] - weights.Keys.Max() - 12, -limit, limit), end = Math.Clamp(keys[^1] - weights.Keys.Min() + 12, -limit, limit);
         return Enumerable.Range(start, end - start + 1)
             .OrderBy(s => weights.Aggregate(Math.Abs(s) * .005, (cost, w) => cost + keys.Min(k => Distance(w.Key + s, k)) * w.Value))
             .ThenBy(s => Math.Abs(s)).Take(6);

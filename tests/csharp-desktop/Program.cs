@@ -12,7 +12,7 @@ using RocoPlayer;
 using RocoPlayer.Music;
 using RocoPlayer.Playback;
 
-internal static class Program
+internal static partial class Program
 {
     private const string FirstTarget = "测试游戏 · 一号窗口";
     private const string SecondTarget = "测试游戏 · 第二个窗口 · 用完整标题验证重新捕获后的导航布局";
@@ -22,6 +22,7 @@ internal static class Program
     {
         if (args.Contains("--capture-fixture")) return ServeCaptureWindows();
         Environment.SetEnvironmentVariable("ROCK_MUSIC_NO_HOTKEYS", "1");
+        if (args.Contains("--instruments")) return CheckInstruments();
         var directory = Directory.CreateTempSubdirectory("roco-wpf-");
         var library = new ScoreLibrary(directory.FullName);
         var app = new Application();
@@ -385,7 +386,8 @@ internal static class Program
         {
             var path = req.RequestUri!.AbsolutePath;
             var response = new HttpResponseMessage(HttpStatusCode.OK);
-            if (path == "/library") response.Content = new StringContent($"""
+            if (path == "/api/catalog") response.StatusCode = HttpStatusCode.NotFound;
+            else if (path == "/library") response.Content = new StringContent($"""
                 <form class="library-search"></form><article class="score-card">
                 <a class="score-title" href="/scores/{id}">测试 &amp; 曲谱</a></article>
                 <a href="/library?page=2">下一页</a>

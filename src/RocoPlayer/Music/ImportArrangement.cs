@@ -38,6 +38,6 @@ internal static partial class Arrangement
         var arranged = cleaned.OrderBy(n => n.Start).ThenByDescending(n => n.Pitch).ToArray();
         var name = source.Tracks?.GetValueOrDefault(track.Key) ?? $"音轨 {track.Key + 1}";
         return new(new Score(source.Title, arranged, source.Duration, new Dictionary<int, string> { [0] = name }),
-            $"九键适配 · {name} · 移调 {shift:+0;-0;0} 半音 · 输出 {arranged.Length} 音", track.Key);
+            $"{(keys.Length == InstrumentCatalog.Handpan.Keys.Length ? "九键" : keys.Length+" 键")}适配 · {name} · 移调 {shift:+0;-0;0} 半音 · 输出 {arranged.Length} 音", track.Key);
     }
 }

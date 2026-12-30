@@ -4,6 +4,8 @@ using System.Text.Json.Serialization;
 
 namespace RocoPlayer.Music;
 
+public sealed record StoredArrangement(Score Score, JsonElement? Summary, int[] Missing);
+
 public sealed record LibraryItem
 {
     public required string Id { get; init; }
@@ -21,6 +23,11 @@ public sealed record LibraryItem
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? SparseConfig { get; init; }
     public required Score Original { get; init; }
     public required Score Score { get; init; }
+    public string? SourceInstrument { get; init; }
+    public string? ArrangementKey { get; init; }
+    public int[] Missing { get; init; } = [];
+    public IReadOnlyDictionary<string, StoredArrangement> Arrangements { get; init; } =
+        new Dictionary<string, StoredArrangement>();
     [JsonExtensionData] public Dictionary<string, JsonElement> Extra { get; init; } = [];
     public override string ToString() => Title;
 }
@@ -60,7 +67,7 @@ public sealed class ScoreLibrary
                 lastHash = SHA256.HashData(stream);
                 stream.Position = 0;
                 data = JsonSerializer.Deserialize<LibraryData>(stream, JsonOptions) ?? throw new JsonException("空文件");
-                if (data.Version != 1) throw new InvalidDataException("不支持的谱库版本");
+                if (data.Version is not (1 or 2)) throw new InvalidDataException("不支持的谱库版本");
                 if (data.Settings is null || data.Items is null) throw new JsonException("缺少曲库数据");
                 data.Settings.Validate();
                 var ids = new HashSet<string>();
@@ -70,6 +77,17 @@ public sealed class ScoreLibrary
                         throw new InvalidDataException("谱库条目或 ID 无效");
                     item.Original.Validate();
                     item.Score.Validate();
+                    if (item.SourceInstrument is not null) InstrumentCatalog.Get(item.SourceInstrument);
+                    if (item.Arrangements is null || item.Arrangements.Count > 16 || item.Missing is null ||
+                        item.Missing.Any(i => i < 0 || i >= item.Original.Notes.Count))
+                        throw new InvalidDataException("谱库的编配记录损坏。");
+                    foreach (var entry in item.Arrangements.Values)
+                    {
+                        if (entry?.Score is null || entry.Missing is null ||
+                            entry.Missing.Any(i => i < 0 || i >= item.Original.Notes.Count))
+                            throw new InvalidDataException("编配副本损坏。");
+                        entry.Score.Validate();
+                    }
                 }
                 if (!Modes.Contains(data.Mode)) data = data with { Mode = "order" };
                 if (data.CurrentId is not null && !ids.Contains(data.CurrentId)) data = data with { CurrentId = null };
@@ -89,29 +107,54 @@ public sealed class ScoreLibrary
             settings = settings with { Mapping = mapping };
             settings.Validate();
         }
-        data = new() { Version = 1, Items = [], Settings = settings };
+        data = new() { Version = 2, Items = [], Settings = settings };
     }
 
     public LibraryItem Add(Score source, string sourcePath, string texture = Arrangement.ImportTexture, CancellationToken token = default,
-        Dictionary<string, JsonElement>? metadata = null, int? melodyTrack = null, JsonElement? sparseConfig = null)
+        Dictionary<string, JsonElement>? metadata = null, int? melodyTrack = null, JsonElement? sparseConfig = null,
+        string? targetInstrument = null, string? mode = null, string? sourceInstrument = null)
     {
         lock (gate)
         {
-            var result = Arrangement.Create(source, data.Settings, texture, melodyTrack, sparseConfig, token);
+            // An explicitly tagged file is already an arrangement. Open its exact pitches,
+            // without silently refitting them or reapplying the conversion from the exchange.
+            var origin = sourceInstrument ?? source.InstrumentRef;
+            var settings = data.Settings.ForImport(origin, targetInstrument, mode);
+            var result = Arrangement.Create(source with { InstrumentRef = origin }, settings, texture, melodyTrack, sparseConfig, token);
             var item = new LibraryItem
             {
                 Id = Guid.NewGuid().ToString("N"), Title = source.Title, Duration = result.Score.Duration,
-                CreatedAt = DateTimeOffset.UtcNow.ToString("O"), Source = sourcePath, Original = source, Score = result.Score,
+                CreatedAt = DateTimeOffset.UtcNow.ToString("O"), Source = sourcePath, Original = source, Score = Bound(result.Score,settings),
+                SourceInstrument = sourceInstrument, ArrangementKey = Signature(settings, origin), Missing = result.Missing ?? [],
                 OriginalCount = source.Notes.Count, NoteCount = result.Score.Notes.Count, Texture = texture, SparseConfig = sparseConfig?.Clone(),
                 MelodyTrack = texture is "melody_chords" or "melody_bass" ? result.LeadTrack : null,
-                StoredSummary = JsonSerializer.SerializeToElement(result.Summary), Mapping = data.Settings.Mapping.ToArray(),
+                StoredSummary = JsonSerializer.SerializeToElement(result.Summary), Mapping = settings.Mapping.ToArray(),
                 Extra = metadata == null ? [] : metadata.ToDictionary(kv => kv.Key, kv => kv.Value.Clone())
             };
             token.ThrowIfCancellationRequested();
-            Commit(data with { Items = [..data.Items, item], CurrentId = item.Id });
+            Commit(data with { Items = [..data.Items, item], CurrentId = item.Id, Settings = settings });
             return item;
         }
     }
+
+    private static Score Bound(Score score, PlayerSettings settings) =>
+        score with { InstrumentRef = settings.Instrument, Conversion = settings.Conversion };
+
+    // Each item owns its immutable source. Key letters, speed and press times affect only
+    // the playback plan. Local pitch calibrations must never reuse another tuning's score.
+    private static string Signature(PlayerSettings settings, string? source) =>
+        $"{settings.Instrument}:{settings.Conversion}:{(settings.Conversion == "notation" ? source : "")}:" +
+        string.Join(",", settings.Mapping.Select(b => b.Pitch).Order());
+
+    private static string CurrentKey(LibraryItem item)
+    {
+        if (item.ArrangementKey != null) return item.ArrangementKey;
+        var legacy = item.Mapping is { Count: > 0 } ? item.Mapping : InstrumentCatalog.Handpan.DefaultMapping();
+        return Signature(new PlayerSettings { Mapping = legacy }, null);
+    }
+
+    public bool IsCurrent(LibraryItem item) =>
+        CurrentKey(item) == Signature(data.Settings, item.SourceInstrument ?? item.Original.InstrumentRef);
 
     public LibraryItem Arranged(string id, CancellationToken token = default)
     {
@@ -119,18 +162,50 @@ public sealed class ScoreLibrary
         {
             token.ThrowIfCancellationRequested();
             var item = Find(id);
-            if (item.Mapping is not null && item.Mapping.SequenceEqual(data.Settings.Mapping)) return item;
-            var result = Arrangement.Create(item.Original, data.Settings, item.Texture, item.MelodyTrack, item.SparseConfig, token);
-            var updated = item with { Score = result.Score, NoteCount = result.Score.Notes.Count, Duration = result.Score.Duration,
-                Mapping = data.Settings.Mapping.ToArray(),
-                StoredSummary = item.StoredSummary is { ValueKind: JsonValueKind.String }
-                    ? JsonSerializer.SerializeToElement(result.Summary) : item.StoredSummary,
-                MelodyTrack = item.MelodyTrack ??
-                (item.Texture is "melody_bass" or "melody_chords" ? result.LeadTrack : null) };
-            var candidate = data with { Items = data.Items.Select(i => i.Id == id ? updated : i).ToArray() };
+            var settings = data.Settings;
+            var source = item.SourceInstrument ?? item.Original.InstrumentRef;
+            var desired = Signature(settings, source);
+            var previous = CurrentKey(item);
+            if (previous == desired)
+                return item.Mapping is not null && item.Mapping.SequenceEqual(settings.Mapping)
+                    ? item : item with { Mapping = settings.Mapping.ToArray() };
+
+            var cache = item.Arrangements.ToDictionary(e => e.Key, e => e.Value);
+            cache[previous] = new(item.Score, item.StoredSummary, item.Missing);
+            int? melodyTrack = item.MelodyTrack;
+            if (!cache.Remove(desired, out var arrangement))
+            {
+                var result = Arrangement.Create(item.Original with { InstrumentRef = source }, settings, item.Texture,
+                    item.MelodyTrack, item.SparseConfig, token);
+                if (settings.Conversion == "smart" && settings.Instrument == InstrumentCatalog.Default &&
+                    item.Texture is "melody_chords" or "melody_bass") melodyTrack ??= result.LeadTrack;
+                arrangement = new(Bound(result.Score, settings),
+                    item.StoredSummary is { ValueKind: JsonValueKind.String } ? JsonSerializer.SerializeToElement(result.Summary) : item.StoredSummary,
+                    result.Missing ?? []);
+            }
+            // Bound derived copies. Retain the oldest (pre-upgrade) entry on eviction.
+            while (cache.Count > 16) cache.Remove(cache.Keys.Skip(1).First());
+            var updated = item with
+            {
+                Score = arrangement.Score, NoteCount = arrangement.Score.Notes.Count, Duration = arrangement.Score.Duration,
+                Mapping = settings.Mapping.ToArray(), StoredSummary = arrangement.Summary, MelodyTrack = melodyTrack,
+                Missing = arrangement.Missing, Arrangements = cache, ArrangementKey = desired
+            };
             token.ThrowIfCancellationRequested();
-            Commit(candidate);
+            Commit(data with { Items = data.Items.Select(i => i.Id == id ? updated : i).ToArray() });
             return updated;
+        }
+    }
+
+    public void SetSourceInstrument(string id, string? reference)
+    {
+        if (reference is not null) InstrumentCatalog.RequireAvailable(reference);
+        lock (gate)
+        {
+            var item = Find(id);
+            if (item.SourceInstrument == reference) return;
+            var updated = item with { SourceInstrument = reference };
+            Commit(data with { Items = data.Items.Select(i => i.Id == id ? updated : i).ToArray() });
         }
     }
 
@@ -153,6 +228,21 @@ public sealed class ScoreLibrary
                     throw new InvalidOperationException("曲谱列表已更改，请重新选择");
             }
             Commit(data with { Items = remaining, CurrentId = selected });
+        }
+    }
+
+    // Reopening a pinned share must change the edition even on a download cache hit.
+    // Keep the stored original and apply any explicit source only to this interpretation.
+    public LibraryItem ReopenDownload(string id, string? origin, string? target, string? mode, CancellationToken token)
+    {
+        lock (gate)
+        {
+            token.ThrowIfCancellationRequested();
+            var item = Find(id);
+            var settings = data.Settings.ForImport(origin ?? item.Original.InstrumentRef, target, mode);
+            var updated = item with { SourceInstrument = origin };
+            Commit(data with { CurrentId = id, Settings = settings, Items = data.Items.Select(i => i.Id == id ? updated : i).ToArray() });
+            return Arranged(id, token);
         }
     }
 
@@ -189,6 +279,20 @@ public sealed class ScoreLibrary
             currentHash = SHA256.HashData(current);
         }
         if (!(lastHash ?? []).SequenceEqual(currentHash ?? [])) throw new IOException("谱库已被另一个程序修改，请重新打开后再试");
+        if (data.Version == 1 && currentHash != null)
+        {
+            // The first write upgrades under the same exclusive lock. Failure to preserve
+            // the complete settings, original scores and old arrangements aborts the write.
+            var backup = path + ".v1.bak";
+            if (File.Exists(backup))
+            {
+                using var prior = File.OpenRead(backup);
+                if (!SHA256.HashData(prior).SequenceEqual(currentHash))
+                    backup = path + "." + Guid.NewGuid().ToString("N") + ".v1.bak";
+            }
+            if (!File.Exists(backup)) File.Copy(path, backup, false);
+        }
+        updated = updated with { Version = 2 };
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
