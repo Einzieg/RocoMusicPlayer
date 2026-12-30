@@ -11,7 +11,7 @@ internal static class Program
         using var instance = new Mutex(true, @"Local\RocoPlayer.CSharp", out bool first);
         if (!first)
         {
-            MessageBox.Show("RocoPlayer 已在运行。", "RocoPlayer");
+            MessageBox.Show("RocoMusicPlayer 已在运行。", "RocoMusicPlayer");
             return;
         }
         try
@@ -24,6 +24,6 @@ internal static class Program
             var app = new Application();
             app.Run(new MainWindow(library, data));
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "RocoPlayer 启动失败", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "RocoMusicPlayer 启动失败", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 }
