@@ -1,6 +1,6 @@
 # RocoMusicPlayer
 
-RocoMusicPlayer 是《洛克王国：世界》的九键乐器播放器。导入 MIDI 或简谱后，可以对照原谱和九键编配，用游戏实录的手碟音色试听，再在捕获的游戏窗口中演奏。
+RocoMusicPlayer 是《洛克王国：世界》的自动演奏播放器。导入 MIDI 或简谱后，曲谱会自动适配乐器键位。你可以先用游戏实录音色对照试听原谱和编配版，再捕获游戏窗口开始演奏。
 
 **[下载 Windows x64 安装包](https://github.com/Einzieg/RocoMusicPlayer/releases/latest/download/RocoMusicPlayer-win-x64-Setup.exe)** · [版本说明和 SHA-256](https://github.com/Einzieg/RocoMusicPlayer/releases/latest) · [使用指南](docs/guide.md)
 
@@ -10,7 +10,7 @@ RocoMusicPlayer 是玩家独立维护的第三方工具，供曲谱编配、试�
 
 自动演奏会向游戏发送模拟按键。请在启用前确认游戏规则允许此类操作。若被认定为违规，游戏运营方可能限制游戏功能或封停账号。[腾讯游戏许可及服务协议](https://game.qq.com/contract.shtml)
 
-![本地谱库中的曲目、九键时间轴与底部播放栏](docs/images/library.png)
+![本地谱库中的曲目、手碟编配时间轴与底部播放栏](docs/images/library.png)
 
 ## 安装与升级
 
@@ -26,9 +26,11 @@ RocoMusicPlayer 是玩家独立维护的第三方工具，供曲谱编配、试�
 
 ## 演奏第一首曲子
 
-1. 打开「我的谱库」，点击「导入文件」选择 MIDI 或 TXT，也可以点击「添加简谱」粘贴旋律。导入时会按 RocoMusic 工作台的规则自动适配九键。[小星星示例](docs/samples/twinkle.txt)
-2. 选中曲目，在右侧切换「9 键谱」和「原始音符」，点击底栏「试听」听两种版本。拖动进度条可以定位，右上角可以导出九键 MIDI。
-3. 在游戏里打开乐器。点击播放器左上角「捕获游戏窗口」，在三秒内切回游戏。按钮显示目标窗口名后，即可点击「开始演奏」，也可直接在游戏中按 **F8**。
+下面以游戏中的九键手碟为例。
+
+1. 打开「我的谱库」，点击「导入文件」选择 MIDI 或 TXT，也可以点击「添加简谱」粘贴旋律。播放器会按手碟的键位自动编配。[小星星示例](docs/samples/twinkle.txt)
+2. 选中曲目，在右侧切换「9 键谱」和「原始音符」，点击底栏「试听」对照两个版本。拖动进度条可以定位，右上角可以导出九键 MIDI。
+3. 在游戏里打开手碟。点击播放器左上角「捕获游戏窗口」，在三秒内切回游戏。按钮显示目标窗口名后，即可点击「开始演奏」，也可直接在游戏中按 **F8**。
 
 | 快捷键 | 操作 |
 | --- | --- |

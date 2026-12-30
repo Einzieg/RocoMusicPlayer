@@ -1,5 +1,5 @@
 <Window x:Class="RocoPlayer.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:RocoPlayer" Title="RocoPlayer · 九键乐器播放器"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:RocoPlayer" Title="RocoMusicPlayer · 自动演奏"
  Width="1080" Height="720" MinWidth="860" MinHeight="600" Background="#F8F8F1" Foreground="#253E34"
  FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="14" WindowStartupLocation="CenterScreen"
  UseLayoutRounding="True" PreviewKeyDown="WindowKeyDown">
@@ -29,7 +29,7 @@
      <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
       <Path Data="M2,12 L4,20 M8,4 L11,19 M15,7 L17,15" Stroke="{StaticResource Ink}" StrokeThickness="3.6"
        StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,8,0"/>
-      <TextBlock Text="RocoPlayer" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="18"/>
+      <TextBlock Text="RocoMusicPlayer" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="18"/>
      </StackPanel>
     </Grid>
    </Border>

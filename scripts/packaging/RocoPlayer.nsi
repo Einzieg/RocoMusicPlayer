@@ -51,7 +51,7 @@ LangString DataFailed ${LANG_ENGLISH} "Some data could not be removed. Check the
   System::Call 'kernel32::OpenMutexW(i 0x100000, i 0, w "Local\RocoPlayer.CSharp") p.r0'
   ${If} $0 != 0
     System::Call 'kernel32::CloseHandle(p r0)'
-    MessageBox MB_OK|MB_ICONEXCLAMATION "请先关闭 RocoPlayer 后重试。" /SD IDOK
+    MessageBox MB_OK|MB_ICONEXCLAMATION "请先关闭 RocoMusicPlayer 后重试。" /SD IDOK
     Abort
   ${EndIf}
 !macroend
