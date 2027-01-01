@@ -1,7 +1,8 @@
 param(
     [string]$DDPackagePath,
     [ValidatePattern('^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$')]
-    [string]$Version = '1.0.1'
+    [string]$Version = '1.1.0',
+    [string]$DD72000PackagePath
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -29,33 +30,62 @@ $probe = Join-Path $stage.FullName 'check'
 $name = 'RocoMusicPlayer-win-x64-Setup.exe'
 $installer = Join-Path $stage.FullName $name
 $expected = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'packaging/dd-package-hashes.json') -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+
+function Expand-DDPackage([string]$fileName, [string]$revision, [string]$hash, [string[]]$files) {
+    $archive = Join-Path $stage.FullName $fileName
+    $url = "https://raw.githubusercontent.com/ddxoft/master/$revision/$fileName"
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        try {
+            Invoke-WebRequest -Uri $url -OutFile $archive -MaximumRetryCount 2
+            break
+        } catch [IO.IOException], [Net.Http.HttpRequestException] {
+            if ($attempt -eq 3) { throw }
+            Write-Warning "获取 $fileName 时连接中断，正在重试。"
+        }
+    }
+    if ((Get-FileHash -LiteralPath $archive).Hash -ne $hash) { throw "DD 厂商压缩包校验失败 $fileName" }
+    & $sevenZip x -y -bso0 -bsp0 "-o$($stage.FullName)" $archive @files
+}
+
 try {
     if ($DDPackagePath) {
         $ddRoot = (Resolve-Path -LiteralPath $DDPackagePath).Path
     } else {
-        $archive = Join-Path $stage.FullName 'dd.7z'
-        $url = 'https://raw.githubusercontent.com/ddxoft/master/34a1608ac3754674eb4d2487dc8859b1523bd290/2026.DD.EV.HVCI.63xxx.7z'
-        Invoke-WebRequest -Uri $url -OutFile $archive -MaximumRetryCount 2
-        if ((Get-FileHash -LiteralPath $archive).Hash -ne 'C8FD7B9C88111851BF741DF0EA700F24A7227F21DD1C3DAFE4DE80786EEC5C4A') {
-            throw 'DD 厂商压缩包的 SHA-256 不匹配。'
-        }
-        $files = @($expected.Keys | ForEach-Object { "2.hid/$_" })
-        & $sevenZip x -y -bso0 -bsp0 "-o$($stage.FullName)" $archive @files
+        $files = @($expected.Keys | Where-Object { $_ -eq 'ddhid.63340.dll' -or $_.StartsWith('drv/') } | ForEach-Object { "2.hid/$_" })
+        Expand-DDPackage '2026.DD.EV.HVCI.63xxx.7z' '34a1608ac3754674eb4d2487dc8859b1523bd290' `
+            'C8FD7B9C88111851BF741DF0EA700F24A7227F21DD1C3DAFE4DE80786EEC5C4A' $files
         $ddRoot = Join-Path $stage.FullName '2.hid'
     }
+    if ($DD72000PackagePath) {
+        $updatedRoot = (Resolve-Path -LiteralPath $DD72000PackagePath).Path
+    } else {
+        $files = @('hid.72000.dll') + @($expected.Keys | Where-Object { $_.StartsWith('drv72000/') } | ForEach-Object { $_.Replace('drv72000/', 'hid.drv/') })
+        Expand-DDPackage 'hid.7xxxx.7z' 'ffe315a60e9fe4f4c63ceaec790b747d189adc47' `
+            '728632DECC9339D780C708A92F6185E86E04DE5E59538AA1ACA9AC68563B1B1F' $files
+        $updatedRoot = $stage.FullName
+    }
 
-    $driver = New-Item -ItemType Directory -Force -Path (Join-Path $payload 'drivers/dd/drv')
+    $ddTarget = Join-Path $payload 'drivers/dd'
+    foreach ($folder in 'drv','drv72000') {
+        $driver = New-Item -ItemType Directory -Force -Path (Join-Path $ddTarget $folder)
+        & (Join-Path $PSScriptRoot 'packaging/Stage-DDRuntime.ps1') -RuntimeDirectory ([Environment]::SystemDirectory) -DriverDirectory $driver.FullName
+    }
     foreach ($entry in $expected.GetEnumerator()) {
-        $from = Join-Path $ddRoot $entry.Key
+        $from = if ($entry.Key -eq 'hid.72000.dll' -or $entry.Key.StartsWith('drv72000/')) {
+            Join-Path $updatedRoot $entry.Key.Replace('drv72000/', 'hid.drv/')
+        } else {
+            Join-Path $ddRoot $entry.Key
+        }
         if ((Get-FileHash -LiteralPath $from).Hash -ne $entry.Value) { throw "DD 组件校验失败 $from" }
-        if ([IO.Path]::GetExtension($from) -in '.dll','.exe','.cat') {
+        if ([IO.Path]::GetExtension($from) -in '.dll','.exe','.cat','.sys') {
             if ((Get-AuthenticodeSignature -LiteralPath $from).Status -ne 'Valid') { throw "DD 组件签名无效 $from" }
         }
-        Copy-Item -LiteralPath $from -Destination (Join-Path $driver.Parent.FullName $entry.Key)
+        Copy-Item -LiteralPath $from -Destination (Join-Path $ddTarget $entry.Key)
     }
-    & (Join-Path $PSScriptRoot 'packaging/Stage-DDRuntime.ps1') -RuntimeDirectory ([Environment]::SystemDirectory) -DriverDirectory $driver.FullName
 
     & $sdk publish (Join-Path $projectRoot 'src/RocoPlayer/RocoPlayer.csproj') -c Release -r win-x64 --self-contained true "-p:Version=$Version" -o $payload
+    # hid.72000.dll also imports this runtime when it is loaded by the player.
+    Copy-Item -LiteralPath (Join-Path $ddTarget 'drv72000/vcruntime140.dll') -Destination $payload -Force
     & $sdk publish (Join-Path $projectRoot 'tools/RocoPlayer.DDSetup/RocoPlayer.DDSetup.csproj') -c Release -r win-x64 --self-contained true "-p:Version=$Version" -o $probe
     # The installed helper shares the player's .NET runtime. Preflight can run before either is installed.
     foreach ($extension in 'exe','dll','deps.json','runtimeconfig.json') {
@@ -82,9 +112,11 @@ try {
 
     & $sevenZip t -bso0 -bsp0 $installer
     $verify = Join-Path $stage.FullName 'verify'
-    $files = @('RocoPlayer.exe','RocoPlayer.dll','RocoPlayer.DDSetup.exe','RocoPlayer.DDSetup.dll','RocoPlayer.DDSetup.runtimeconfig.json')
+    $files = @('RocoPlayer.exe','RocoPlayer.dll','vcruntime140.dll','RocoPlayer.DDSetup.exe','RocoPlayer.DDSetup.dll','RocoPlayer.DDSetup.runtimeconfig.json')
     $files += @($expected.Keys | ForEach-Object { "drivers/dd/$_" })
-    $files += @(Get-ChildItem -LiteralPath $driver.FullName -Filter '*.dll' -File | ForEach-Object { "drivers/dd/drv/$($_.Name)" })
+    foreach ($folder in 'drv','drv72000') {
+        $files += @(Get-ChildItem -LiteralPath (Join-Path $ddTarget $folder) -Filter '*.dll' -File | ForEach-Object { "drivers/dd/$folder/$($_.Name)" })
+    }
     & $sevenZip x -y -bso0 -bsp0 "-o$verify" $installer @files '$PLUGINSDIR/dd-check/*'
     foreach ($file in $files) {
         if ((Get-FileHash -LiteralPath (Join-Path $verify $file)).Hash -ne (Get-FileHash -LiteralPath (Join-Path $payload $file)).Hash) {

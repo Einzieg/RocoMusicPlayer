@@ -16,6 +16,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "RocoMusicPlayer contributors"
 Var DDStatus
+Var DDMessage
 Var PreviousDir
 Var PlayerDataDir
 Var PlayerLogsDir
@@ -141,21 +142,26 @@ FunctionEnd
   ${EndIf}
 !macroend
 
+!macro RunDD mode directory timeout
+  nsExec::ExecToStack /TIMEOUT=${timeout} '"$PLUGINSDIR\dd-check\RocoPlayer.DDSetup.exe" --wizard ${mode} --driver-dir "${directory}" --log-dir "$APPDATA\RocoPlayer\logs"'
+  Pop $DDStatus
+  Pop $DDMessage
+  ${If} $DDStatus == "timeout"
+    StrCpy $DDMessage "DD 检查或安装超时，请重启 Windows 后查看 DD 只读诊断。"
+  ${ElseIf} $DDStatus == "error"
+  ${OrIf} $DDMessage == ""
+    StrCpy $DDMessage "无法获得 DD 检查结果。请在「应用设置」查看 DD 只读诊断。"
+  ${EndIf}
+  DetailPrint "$DDMessage"
+!macroend
+
 Section "RocoPlayer"
   !insertmacro SelectContext
   InitPluginsDir
   SetOutPath "$PLUGINSDIR\dd-check"
   File /r /x "*.pdb" "${CHECK}\*"
-  DetailPrint "正在检查 DD 63340 驱动、服务和设备…"
-  nsExec::ExecToLog /TIMEOUT=60000 '"$PLUGINSDIR\dd-check\RocoPlayer.DDSetup.exe" --check-install --driver-dir "$INSTDIR\drivers\dd\drv" --log-dir "$APPDATA\RocoPlayer\logs"'
-  Pop $DDStatus
-  ${If} $DDStatus == 0
-    DetailPrint "已检测到 DD 驱动，跳过驱动安装。"
-  ${ElseIf} $DDStatus == 3
-    DetailPrint "未检测到 DD 驱动，将安装随附的 63340 驱动。"
-  ${Else}
-    DetailPrint "DD 状态需要检查，已跳过驱动安装。"
-  ${EndIf}
+  DetailPrint "正在检查 DD 63340 和 72000 驱动的服务和设备…"
+  !insertmacro RunDD "--check-install" "$INSTDIR\drivers\dd\drv" 60000
   SetOutPath "$INSTDIR"
   File /r "${STAGE}\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -170,18 +176,22 @@ Section "RocoPlayer"
   ${If} $DDStatus == 3
     SetOutPath "$PLUGINSDIR\dd-driver"
     File /r "${STAGE}\drivers\dd\drv\*"
-    nsExec::ExecToLog /TIMEOUT=180000 '"$PLUGINSDIR\dd-check\RocoPlayer.DDSetup.exe" --driver-dir "$OUTDIR" --log-dir "$APPDATA\RocoPlayer\logs"'
-    Pop $0
-    ${If} $0 == 3010
-    ${OrIf} $0 == "timeout"
-      SetRebootFlag true
-      MessageBox MB_OK "请保存工作并重新启动 Windows，随后在播放器中检查 DD 诊断。" /SD IDOK
-    ${ElseIf} $0 != 0
-      MessageBox MB_OK|MB_ICONEXCLAMATION "DD 安装未完成，请查看 $APPDATA\RocoPlayer\logs。" /SD IDOK
-    ${EndIf}
-  ${ElseIf} $DDStatus != 0
-    MessageBox MB_OK|MB_ICONEXCLAMATION "DD 状态异常或有待处理的安装，已跳过驱动安装。可在应用设置中查看 DD 诊断。日志位于 $APPDATA\RocoPlayer\logs。" /SD IDOK
+    !insertmacro RunDD "" "$OUTDIR" 180000
   ${EndIf}
+  ${If} $DDStatus == 4
+    MessageBox MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION "$DDMessage$\r$\n$\r$\n是否尝试安装随附的 DD 72000 驱动？将保留原有 63340 驱动。$\r$\n$\r$\n选择「否」可直接使用播放器，在「应用设置」将输入后端改为 Win32 并保存。$\r$\n安装日志：$APPDATA\RocoPlayer\logs" /SD IDNO IDNO dd_done
+    SetOutPath "$PLUGINSDIR\dd-72000"
+    File /r "${STAGE}\drivers\dd\drv72000\*"
+    !insertmacro RunDD "--try-72000" "$OUTDIR" 180000
+  ${EndIf}
+  ${If} $DDStatus == 3010
+  ${OrIf} $DDStatus == "timeout"
+    SetRebootFlag true
+    MessageBox MB_OK "$DDMessage" /SD IDOK
+  ${ElseIf} $DDStatus != 0
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$DDMessage$\r$\n$\r$\n可在「应用设置」将输入后端改为 Win32 并保存。$\r$\n安装日志：$APPDATA\RocoPlayer\logs" /SD IDOK
+  ${EndIf}
+  dd_done:
   ; When the user switches folders, retire the registered copy using only the package manifest.
   ${If} $PreviousDir != ""
   ${AndIf} ${FileExists} "$PreviousDir\RocoPlayer.exe"

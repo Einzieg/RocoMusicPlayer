@@ -11,7 +11,7 @@ internal static partial class Program
 {
     private static int CheckInstruments()
     {
-        Environment.SetEnvironmentVariable("ROCOMUSIC_INSTRUMENT_PREVIEW", "true");
+        Environment.SetEnvironmentVariable("ROCOMUSIC_INSTRUMENT_PREVIEW", "false");
         var app = new Application();
         var directory = Directory.CreateTempSubdirectory("roco-profiles-");
         var library = new ScoreLibrary(directory.FullName);
@@ -28,10 +28,10 @@ internal static partial class Program
                 await CheckPinnedFile();
                 Check(window.TargetInstrument.Items.Count == 2 && window.InstrumentBar.IsVisible, "可切换乐器");
                 window.TargetInstrument.SelectedIndex = 1;
-                await Wait(() => window.InstrumentBar.IsEnabled && library.Settings.Instrument == "tiandian@preview-1", window);
-                Check(window.Mappings.Items.Count == 15 && !window.CalibrationButton.IsEnabled && !window.CaptureButton.IsEnabled,
-                    "新配置应有十五键，严禁真实校准和捕获");
-                Check(window.PlayLabel.Text == "开始预览" && library.Settings.Conversion == "notation", "已知原谱优先保留简谱");
+                await Wait(() => window.InstrumentBar.IsEnabled && library.Settings.Instrument == InstrumentCatalog.TiandianRef, window);
+                Check(window.Mappings.Items.Count == 15 && window.CalibrationButton.IsEnabled && window.CaptureButton.IsEnabled &&
+                    !window.Hold.IsEnabled && window.PlayLabel.Text == "开始演奏", "天钿有十五键，按谱面时值演奏");
+                Check(library.Settings.Conversion == "notation", "已知原谱优先保留简谱");
                 Check(library.Items.Single().Score.Notes.All(n => n.Pitch == 57), "界面须完成换谱");
                 if (Environment.GetEnvironmentVariable("ROCO_INSTRUMENT_PROOF") is string file) Snapshot(window, file);
                 window.ArrangementMode.SelectedIndex = 0;
@@ -42,10 +42,14 @@ internal static partial class Program
                 Check(window.Seek.Value == .5 && window.OriginalVersion.IsChecked == true, "定位下一个缺音");
                 window.ArrangementMode.SelectedIndex = 2;
                 await Wait(() => window.PlayButton.IsEnabled && !window.MissingPitch.IsVisible, window);
+                window.SilentPreview.IsChecked = true;
+                Check(window.PlayLabel.Text == "开始预览", "测试只允许无按键预览");
                 Click(window, "开始预览");
                 await Wait(() => window.PlayLabel.Text == "暂停", window);
                 window.TargetInstrument.SelectedIndex = 0;
-                await Wait(() => window.InstrumentBar.IsEnabled && window.PlayLabel.Text == "开始演奏", window);
+                await Wait(() => window.InstrumentBar.IsEnabled && window.PlayLabel.Text == "开始预览" && library.Settings.Profile == InstrumentCatalog.Handpan, window);
+                window.SilentPreview.IsChecked = false;
+                Check(window.Hold.IsEnabled && window.PlayLabel.Text == "开始演奏","手碟保留短按时长");
                 Check(library.Settings.Mapping.Count == 9 && library.Items.Single().Original.Notes.SequenceEqual(score.Notes),
                     "停奏后切回九键且原稿不变");
                 Console.WriteLine("PASS WPF instrument controls, gap location, no-input simulation, switch and pinned catalog");
@@ -66,14 +70,14 @@ internal static partial class Program
         using var api = new OnlineCatalog(site);
         var results = await api.SearchAsync("测试", 1, default);
         Check(results.Songs.Single().VersionId == version, "搜索必须返回精确版本");
-        string path = $"https://rocomusic.cn/scores/{id}?version={version}&instrument=tiandian%40preview-1&conversion=notation";
+        string path = $"https://rocomusic.cn/scores/{id}?version={version}&instrument=tiandian%401&conversion=notation";
         var item = (await api.SearchAsync(path, 1, default)).Songs.Single();
-        Check(item.Target == "tiandian@preview-1" && item.Mode == "notation", "分享编配应透传");
+        Check(item.Target == "tiandian@1" && item.Mode == "notation", "分享编配应透传");
         var implied = (await api.SearchAsync(path.Replace("&conversion=notation", ""), 1, default)).Songs.Single();
         Check(implied.Mode == "notation", "与主站一致的默认换谱判断");
         try
         {
-            await api.SearchAsync(path + "&sourceInstrument=tiandian%40preview-1", 1, default);
+            await api.SearchAsync(path + "&sourceInstrument=tiandian%401", 1, default);
             throw new Exception("不能用两件相同乐器伪造转换");
         }
         catch (InvalidDataException) { }

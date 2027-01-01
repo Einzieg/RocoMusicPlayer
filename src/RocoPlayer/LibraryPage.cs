@@ -291,7 +291,7 @@ public partial class MainWindow
         var item = SelectedDetail();
         if (item.Missing.Length != 0 || !library.IsCurrent(item)) throw new InvalidOperationException("请先处理缺音，再导出编配。");
         var title = string.Concat(item.Title.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-        if (InstrumentCatalog.PreviewEnabled)
+        if (library.Settings.Instrument != InstrumentCatalog.Default || InstrumentCatalog.PreviewEnabled)
             title += "-" + library.Settings.Profile.Name + "-" + InstrumentCatalog.ModeLabel(library.Settings.Conversion);
         var dialog = new SaveFileDialog { Filter = "MIDI|*.mid;*.midi", DefaultExt = ".mid", FileName = title + ".mid" };
         if (dialog.ShowDialog(this) != true) return;
@@ -309,11 +309,11 @@ public partial class MainWindow
         var item = SelectedDetail();
         var score = OriginalVersion.IsChecked == true ? item.Original : item.Score;
         var task = source ? audition.PlaySourceAsync(item.Source, cursor, null) :
-            audition.PlayScoreAsync(score, cursor, null, library.Settings.Speed);
+            audition.PlayScoreAsync(score, cursor, null, library.Settings.Speed, instrument: library.Settings.Profile);
         listening = task;
         listeningToSource = source;
         ListenButton.Content = "停止试听";
-        Status.Text = $"{(source ? "原音频" : library.Settings.Profile.CanPerform ? "手碟实录" : "手碟音色参考")} · {item.Title}";
+        Status.Text = $"{(source ? "原音频" : library.Settings.Profile.CanPerform ? library.Settings.Profile.Name + "实录" : "手碟音色参考")}　{item.Title}";
         try
         {
             await task;

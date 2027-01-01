@@ -26,6 +26,12 @@ Check(offsetPlan.Events.Count(e => e.Down && e.Time == 0) == 2 && Math.Abs(offse
 var rest = PlaybackPlan.Compile(score with { Duration = 1 }, keys, 1, 150, .6);
 Check(rest.Events.Length == 0 && Math.Abs(rest.Duration - .4) < 1e-9, "从末尾休止处播放");
 HandpanChecks.Run();
+var tian = InstrumentCatalog.Tiandian;
+InstrumentCatalog.RequireOutput(tian.Ref);
+var realMap = new PlayerSettings().SwitchTo(tian.Ref).KeyMap;
+var chordPlan = PlaybackPlan.Compile(new Score("按住再松开", tian.Keys.Take(5).Select(k => new Note(0, 3.6, k.Pitch)).ToArray(),3.6),
+    realMap,1.5,60,sustain:tian.Trigger=="sustain",polyphony:tian.Polyphony);
+Check(chordPlan.Events.Count(e=>e.Down)==5 && chordPlan.Events.Count(e=>!e.Down && Math.Abs(e.Time-2.4)<.001)==5,"天钿五键应按谱面时值释放");
 var sustained = new Score("时值模拟", [new(0,1.5,60),new(.5,1,60),new(0,1.5,64)],1.5)
     { InstrumentRef = "tiandian@preview-1" };
 var heldPlan = PlaybackPlan.Compile(sustained, keys, 2, 60, .25, sustain:true);

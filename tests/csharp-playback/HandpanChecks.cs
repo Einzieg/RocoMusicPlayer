@@ -12,7 +12,7 @@ internal static class HandpanChecks
         if (!condition) throw new Exception(message);
     }
 
-    private static float[] Render(HandpanPreview preview, int block = 640)
+    private static float[] Render(ISampleProvider preview, int block = 640)
     {
         using var result = new MemoryStream();
         var buffer = new float[block];
@@ -25,6 +25,36 @@ internal static class HandpanChecks
     public static void Run()
     {
         const int rate = HandpanPreview.SampleRate;
+        var failures = new List<string>();
+        foreach (var key in InstrumentCatalog.Tiandian.Keys)
+        {
+            foreach (var layer in new[]{"tap","hold"})
+            {
+                using var bytes = typeof(AuditionPlayer).Assembly.GetManifestResourceStream($"RocoPlayer.Tiandian.v1.{layer}.{key.Key}.wav")!;
+                using var wave = new WaveFileReader(bytes);
+                var signal = new float[rate*8/10];
+                wave.ToSampleProvider().Read(signal,2400,signal.Length-2400);
+                try {
+                    var identified = RocoPlayer.Audio.AudioTranscriber.MeasureNote(signal, rate, key.Key, tiandian: true);
+                    if (identified.Pitch != key.Pitch) failures.Add($"{layer}-{key.Key}: {identified.Pitch}, expected {key.Pitch}");
+                }
+                catch (InvalidDataException ex) { failures.Add($"{layer}-{key.Key}: {ex.Message}"); }
+            }
+            var sustained = new Score("独立按键", [new(0, 6, key.Pitch)], 6) { InstrumentRef = InstrumentCatalog.TiandianRef };
+            var tap = sustained with { Notes = [new(0, .12, key.Pitch)], Duration = .12 };
+            var shortPcm = Render(new TiandianPreview(tap, 0, null, 1));
+            var longPcm = Render(new TiandianPreview(sustained, 0, null, 1));
+            Check(shortPcm.Length < 3*rate && shortPcm.Any(x=>Math.Abs(x)>.03), key.Key+" 短音");
+            Check(longPcm.Length>12*rate && longPcm.Skip(10*rate).Take(rate).Any(x=>Math.Abs(x)>.03), key.Key+" 长音延续");
+            Check(longPcm.TakeLast(480).All(x=>Math.Abs(x)<.03), key.Key+" 松键收尾");
+            var portion = Render(new TiandianPreview(sustained, 4.25, .4, 1), 2048);
+            Check(portion.SequenceEqual(Render(new TiandianPreview(sustained, 4.25, .4, 1), 318)), key.Key+" 跨分块跳转");
+            Check(portion.Any(x=>Math.Abs(x)>.03), key.Key+" 跳入长音不能静音");
+            var fast = new TiandianPreview(sustained,0,null,2);
+            Check(fast.TotalDuration>7 && fast.TotalDuration<8, key.Key+" 加速保留松键尾音");
+        }
+        Check(failures.Count==0, string.Join(" | ",failures));
+        Console.WriteLine("PASS Tiandian: 15 keys, tap, sustain, tail, seek, speed and calibration");
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         for (int i = 0; i < Pitches.Length; i++)
         {

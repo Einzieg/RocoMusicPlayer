@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <Product>RocoMusicPlayer</Product>
+    <Version>1.1.0</Version>
     <AssemblyTitle>RocoMusicPlayer · 自动演奏</AssemblyTitle>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
@@ -15,6 +16,9 @@
   <ItemGroup>
     <EmbeddedResource Include="Assets/instruments.json" LogicalName="RocoPlayer.Instruments.json" />
     <EmbeddedResource Include="Assets/audio/handpan/v2/*.wav" LogicalName="RocoPlayer.Handpan.v2.%(Filename).wav" />
+    <EmbeddedResource Include="Assets/tiandian-samples.json" LogicalName="RocoPlayer.Tiandian.v1.json" />
+    <EmbeddedResource Include="Assets/audio/tiandian/v1/tap/*.wav" LogicalName="RocoPlayer.Tiandian.v1.tap.%(Filename).wav" />
+    <EmbeddedResource Include="Assets/audio/tiandian/v1/hold/*.wav" LogicalName="RocoPlayer.Tiandian.v1.hold.%(Filename).wav" />
     <EmbeddedResource Include="../../scripts/packaging/dd-package-hashes.json" LogicalName="RocoPlayer.DdPackageHashes.json" />
     <InternalsVisibleTo Include="DesktopChecks" />
     <PackageReference Include="HtmlAgilityPack" Version="1.13.1" />

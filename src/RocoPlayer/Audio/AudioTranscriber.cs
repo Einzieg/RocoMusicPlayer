@@ -51,12 +51,12 @@ public static class AudioTranscriber
 
     public static int MeasurePitch(float[] mono, int sampleRate) => MeasureNote(mono, sampleRate, "").Pitch;
 
-    public static MeasuredNote MeasureNote(float[] mono, int sampleRate, string key)
+    public static MeasuredNote MeasureNote(float[] mono, int sampleRate, string key, bool tiandian = false)
     {
         if (sampleRate is < 8000 or > 192000 || mono.Any(v => !float.IsFinite(v)))
             throw new InvalidDataException("校准录音的采样率或数据无效。");
         var samples = sampleRate == Rate ? mono : Resample(new ArraySource(mono, sampleRate), default, null);
-        return PitchDetector.Measure(samples, key);
+        return PitchDetector.Measure(samples, key, tiandian);
     }
 
     private static float[] Resample(ISampleProvider source, CancellationToken token, Action<int>? progress)

@@ -13,6 +13,8 @@ library.json
 *.log
 *.wav
 !/src/RocoPlayer/Assets/audio/handpan/v2/*.wav
+!/src/RocoPlayer/Assets/audio/tiandian/v1/tap/*.wav
+!/src/RocoPlayer/Assets/audio/tiandian/v1/hold/*.wav
 *.mp3
 *.mid
 !/tests/csharp-music/fixtures/studio-import.mid

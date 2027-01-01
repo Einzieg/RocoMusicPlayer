@@ -24,11 +24,13 @@ For NAudio.Vorbis and Html Agility Pack, retain the copyright notices above toge
 
 ## DD virtual input
 
-The Windows installer includes the original 63340 HID DLL, installer, INF, CAT and SYS from DD. These vendor components remain subject to their own distribution terms. The build verifies the pinned archive and component hashes. The installer checks the service and devices before invoking the vendor's `ddc.exe` on systems missing the driver. The vendor describes online authentication when loading its free edition. [Pinned DD vendor package](https://github.com/ddxoft/master/tree/34a1608ac3754674eb4d2487dc8859b1523bd290) · [DD vendor site](https://www.ddxoft.com/)
+The Windows installer includes the original 63340 and 72000 HID DLLs, installer, INF, CAT and SYS files from DD. These vendor components remain subject to their own distribution terms. The build verifies the pinned archives and component hashes. The installer checks services and devices before invoking the vendor's `ddc.exe`. It offers 72000 as an optional recovery for specific 63340 failures. The vendor describes online authentication when loading its free edition. [DD 63340](https://github.com/ddxoft/master/tree/34a1608ac3754674eb4d2487dc8859b1523bd290) · [DD 72000](https://github.com/ddxoft/master/tree/ffe315a60e9fe4f4c63ceaec790b747d189adc47) · [DD vendor site](https://www.ddxoft.com/)
 
-The installer also includes Microsoft x64 Visual C++ runtime DLLs next to the vendor installer. These binaries are copied unchanged from the build machine’s system directory after signature and architecture verification. Microsoft’s applicable redistribution terms govern them.
+The installer also includes Microsoft x64 Visual C++ runtime DLLs for the vendor installer and `vcruntime140.dll` for the 72000 player library. These binaries are copied unchanged from the build machine’s system directory after signature and architecture verification. Microsoft’s applicable redistribution terms govern them.
 
 ## Music and scores
+
+The Tian Dian v1 sound bank contains 15 short and 15 sustained notes captured from gameplay on 2027-01-01 and processed for preview (24 kHz, mono PCM). The player and website use the same recordings and release envelopes. The software license does not transfer rights in game audio.
 
 The score preview embeds RocoMusic's v2 handpan bank, recorded on 2026-09-20. The nine unmodified WAV files are six-second stereo PCM recordings at 24 kHz, distributed in the player assembly. The source bank and its key-to-pitch mapping are used by the RocoMusic score player. [RocoMusic workspace](https://rocomusic.cn/convert) · [C4 recording](https://rocomusic.cn/audio/handpan/v2/T.wav)
 

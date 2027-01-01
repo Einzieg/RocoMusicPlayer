@@ -48,7 +48,8 @@ internal static class Calibration
             var samples = new float[checked((int)(recording.Length / capture.WaveFormat.BlockAlign) * capture.WaveFormat.Channels)];
             int count = provider.Read(samples, 0, samples.Length);
             float[] mono = LoudestChannel(samples, count, capture.WaveFormat.Channels);
-            var note = AudioTranscriber.MeasureNote(mono, capture.WaveFormat.SampleRate, binding.Key);
+            var note = AudioTranscriber.MeasureNote(mono, capture.WaveFormat.SampleRate, binding.Key,
+                settings.Instrument == InstrumentCatalog.TiandianRef);
             measurements.Add(note);
             progress.Report($"{binding.Key} = {note.Frequency:F1} Hz · MIDI {note.Pitch} ({note.Cents:+0.0;-0.0;0} 音分)");
         }

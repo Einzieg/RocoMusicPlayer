@@ -34,9 +34,15 @@ public sealed class AuditionPlayer : IDisposable
     public Task PlayScoreAsync(Score score, double start, double duration, CancellationToken cancellationToken = default)
         => PlayScoreAsync(score, start, duration, 1, cancellationToken);
 
-    internal Task PlayScoreAsync(Score score, double start, double? duration, double speed, CancellationToken cancellationToken = default) =>
+    internal Task PlayScoreAsync(Score score, double start, double? duration, double speed, CancellationToken cancellationToken = default, InstrumentProfile? instrument = null) =>
         Start(token =>
         {
+            if ((instrument?.Ref ?? score.InstrumentRef) == InstrumentCatalog.TiandianRef)
+            {
+                var tian = new TiandianPreview(score, start, duration, speed, token);
+                Play(tian, start, tian.EndPosition, tian.TotalDuration, speed, token);
+                return;
+            }
             var preview = new HandpanPreview(score, start, duration, speed, token);
             Play(preview, start, preview.EndPosition, preview.TotalDuration, speed, token);
         }, cancellationToken);

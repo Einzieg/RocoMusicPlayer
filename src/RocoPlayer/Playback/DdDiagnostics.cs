@@ -1,5 +1,6 @@
 using static RocoPlayer.Playback.DdPackage;
 using Microsoft.Win32;
+using System.ComponentModel;
 using System.IO;
 using System.Security;
 using System.Security.Cryptography;
@@ -13,16 +14,26 @@ public static class DdDiagnostics
     private static readonly object LogGate = new();
     private static readonly string LogPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RocoPlayer", "logs", "dd-runtime.jsonl");
 
-    public static string? FindLibrary()
+    public static string? FindLibrary() => FindLibrary(null);
+
+    private static string? FindLibrary(DdDrivers? state)
     {
         string? custom = Environment.GetEnvironmentVariable("DD_DLL_PATH");
         if (!string.IsNullOrWhiteSpace(custom)) return Path.GetFullPath(custom);
+        try { state ??= DdDeviceInspector.Inspect(); }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            Log("driver_inspection_failed", new { ex.Message });
+        }
+        string library = state?.UseUpdated == true ? Updated : Bundled;
+        string[] candidates = [$"drivers/dd/{library}", $"drivers/{library}", $"DD/{library}", library];
+        if (library == Bundled)
+            candidates = [.. candidates, "DD/64/ddx64.64.dll", "DD/64/ddx64.32.dll", "DD/32/ddx32.dll",
+                $"2026.DD.EV.HVCI.63xxx/2.hid/{Bundled}", "2026.DD.EV.HVCI.63xxx/1.simple/dd63330.dll"];
         foreach (var root in new[] { AppContext.BaseDirectory, Environment.GetEnvironmentVariable("ROCK_MUSIC_HOME") })
         {
             if (root is null) continue;
-            foreach (var candidate in new[] { $"drivers/dd/{Bundled}", $"drivers/{Bundled}", $"DD/{Bundled}", Bundled,
-                "DD/64/ddx64.64.dll", "DD/64/ddx64.32.dll", "DD/32/ddx32.dll", $"2026.DD.EV.HVCI.63xxx/2.hid/{Bundled}",
-                "2026.DD.EV.HVCI.63xxx/1.simple/dd63330.dll" })
+            foreach (var candidate in candidates)
             {
                 var path = Path.GetFullPath(Path.Combine(root, candidate));
                 if (File.Exists(path)) return path;
@@ -30,11 +41,11 @@ public static class DdDiagnostics
         }
         foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
             foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
-                if (FindInstalledLibrary(hive, view) is string path) return path;
+                if (FindInstalledLibrary(hive, view, library) is string path) return path;
         return null;
     }
 
-    private static string? FindInstalledLibrary(RegistryHive hive, RegistryView view)
+    private static string? FindInstalledLibrary(RegistryHive hive, RegistryView view, string library)
     {
         try
         {
@@ -46,7 +57,7 @@ public static class DdDiagnostics
                 if (string.IsNullOrEmpty(root) && entry?.GetValue("DisplayIcon") is string icon)
                     root = Path.GetDirectoryName(icon.Trim().Trim('"'));
                 if (string.IsNullOrEmpty(root) || !Path.IsPathFullyQualified(root)) continue;
-                string path = Path.Combine(root, "drivers", "dd", Bundled);
+                string path = Path.Combine(root, "drivers", "dd", library);
                 if (File.Exists(path)) return path;
             }
         }
@@ -103,47 +114,58 @@ public static class DdDiagnostics
     {
         var report = new StringBuilder();
         report.AppendLine("DD 只读诊断");
+        report.AppendLine($"Windows {Environment.OSVersion.Version}");
+        var installLogs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "RocoPlayer", "logs");
+        bool pending = File.Exists(Path.Combine(installLogs, "dd-install-pending.json"));
+        DdDrivers? drivers = null;
         try
         {
-            string? path = FindLibrary();
+            drivers = DdDeviceInspector.Inspect();
+            report.AppendLine(drivers.Description);
+            if (!drivers.Healthy)
+            {
+                if (pending) report.AppendLine("检测到未完成的驱动安装，请先重启 Windows 并重新诊断。");
+                else if (drivers.CanTry72000) report.AppendLine("可在新版安装向导中选择尝试 DD 72000。");
+                report.AppendLine("临时演奏可在「应用设置」将输入后端改为 Win32 并保存。");
+            }
+            AppendState(report, DdDeviceInspector.Service, drivers.Original);
+            AppendState(report, DdDeviceInspector.UpdatedService, drivers.Updated);
+        }
+        catch (Exception ex) { report.AppendLine($"驱动服务或设备查询失败：{ex.Message}"); }
+        report.AppendLine($"安装日志：{installLogs}");
+        try
+        {
+            string? path = FindLibrary(drivers);
             if (path is null) report.AppendLine("未找到本机的 DD DLL。请安装带 DD 的 RocoPlayer，或用 DD_DLL_PATH 指定已有的 DLL。");
             else
             {
                 string name = Path.GetFileName(path);
                 report.AppendLine($"{path}　{Check(path, Hashes.GetValueOrDefault(name))}");
-                if (name.Equals(Bundled, StringComparison.OrdinalIgnoreCase))
+                bool updated = name.Equals(Updated, StringComparison.OrdinalIgnoreCase);
+                if (updated || name.Equals(Bundled, StringComparison.OrdinalIgnoreCase))
                 {
                     string directory = Path.GetDirectoryName(path)!;
-                    foreach (var (file, expected) in Hashes.Where(pair => pair.Key.StartsWith("drv/")))
+                    string prefix = updated ? UpdatedFolder : OriginalFolder;
+                    foreach (var (file, expected) in Hashes.Where(pair => pair.Key.StartsWith(prefix, StringComparison.Ordinal)))
                         report.AppendLine($"{file}　{Check(Path.Combine(directory, file), expected)}");
                     foreach (var dll in Runtimes)
-                        report.AppendLine($"drv/{dll}　{(File.Exists(Path.Combine(directory, "drv", dll)) ? "存在" : "缺失")}");
+                        report.AppendLine($"{prefix}{dll}　{(File.Exists(Path.Combine(directory, prefix, dll)) ? "存在" : "缺失")}");
                 }
             }
         }
         catch (Exception ex) { report.AppendLine($"文件检查失败：{ex.Message}"); }
-        try
-        {
-            var service = DdDeviceInspector.InspectService();
-            report.AppendLine(service.Registered
-                ? $"{DdDeviceInspector.Service} 服务状态：{(service.State == 4 ? "运行中" : service.State.ToString())}；退出码 {service.Win32Exit}/{service.ServiceExit}"
-                : $"{DdDeviceInspector.Service} 服务未注册");
-        }
-        catch (Exception ex) { report.AppendLine($"驱动服务查询失败：{ex.Message}"); }
-        try
-        {
-            var devices = DdDeviceInspector.InspectDevices();
-            if (devices.Length == 0) report.AppendLine("未找到对应的 PnP 设备");
-            foreach (var device in devices)
-                report.AppendLine(device.QueryResult == 0
-                    ? $"{device.Id}　{(device.Started ? "已启动" : "未启动")}；问题码 {device.Problem}"
-                    : $"{device.Id}　查询结果 0x{device.QueryResult:X}");
-        }
-        catch (Exception ex) { report.AppendLine($"PnP 查询失败：{ex.Message}"); }
-        var installLogs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "RocoPlayer", "logs");
-        if (File.Exists(Path.Combine(installLogs, "dd-install-pending.json")))
-            report.AppendLine($"存在安装超时标记，请检查安装日志：{installLogs}");
+        if (pending) report.AppendLine("检测到 dd-install-pending.json 待处理标记。");
         report.AppendLine(Log("diagnostics", new { report = report.ToString() }) ? $"诊断日志：{LogPath}" : "无法写入诊断日志");
         return report.ToString();
+    }
+
+    private static void AppendState(StringBuilder report, string name, DriverState state)
+    {
+        var service = state.Service;
+        string status = service.State switch { 1 => "已停止", 4 => "运行中", _ => $"状态 {service.State}" };
+        report.AppendLine(service.Registered
+            ? $"{name} 服务{status}，退出码 {service.Win32Exit}/{service.ServiceExit}，设备数 {state.Devices.Length}"
+            : $"{name} 服务未注册");
+        foreach (var device in state.Devices) report.AppendLine($"{device.Id}　{device.Details}");
     }
 }

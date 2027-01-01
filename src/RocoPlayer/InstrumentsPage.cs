@@ -17,36 +17,37 @@ public partial class MainWindow
         {
             var s = library.Settings;
             var profile = s.Profile;
-            bool enabled = InstrumentCatalog.PreviewEnabled;
             var list = InstrumentCatalog.Available.ToList();
             // With the flag off a previously saved preview remains visible, but inert.
             if (!list.Contains(profile)) list.Add(profile);
-            InstrumentBar.Visibility = enabled || !profile.Verified ? Visibility.Visible : Visibility.Collapsed;
+            InstrumentBar.Visibility = Visibility.Visible;
             TargetInstrument.ItemsSource = list;
             TargetInstrument.SelectedItem = profile;
             ArrangementMode.ItemsSource = ConversionIds.Select(InstrumentCatalog.ModeLabel).ToArray();
             ArrangementMode.SelectedIndex = Array.IndexOf(ConversionIds, s.Conversion);
             var known = detail?.SourceInstrument ?? detail?.Original.InstrumentRef;
-            SourceInstrument.ItemsSource = new[] { "来源未指定" }.Concat(list.Select(p => "原谱 · " + p.Name)).ToArray();
+            SourceInstrument.ItemsSource = new[] { "来源未指定" }.Concat(list.Select(p => "原谱 " + p.Label)).ToArray();
             SourceInstrument.SelectedIndex = known == null ? 0 : list.FindIndex(p => p.Ref == known) + 1;
-            SourceInstrument.IsEnabled = enabled && detail != null;
-            ArrangementMode.IsEnabled = enabled;
+            SourceInstrument.IsEnabled = detail != null;
+            ArrangementMode.IsEnabled = true;
             nextMissing = 0;
             MissingPitch.Visibility = detail?.Missing.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             MissingPitch.Content = $"定位缺音 · {detail?.Missing.Length}";
-            var hint = profile.CanPerform ? "" : "仅离线预览 · 手碟音色参考，按音符时值模拟松键。";
+            var hint = !profile.CanPerform ? "旧版实验配置仅供预览，请切换到正式乐器。" :
+                profile.Trigger == "sustain" ? "按谱面时值按住琴键。" : "";
             var description = detail?.Summary.Replace(profile.Label + " · " + InstrumentCatalog.ModeLabel(s.Conversion) + " · ", "");
             InstrumentNotice.Text = string.Join("  ", new[] { hint, description }.Where(t => !string.IsNullOrEmpty(t)));
             NoteRoll.MinHeight = profile.Keys.Length * 11;
-            if (!enabled && !profile.Verified) InstrumentNotice.Text = "当前未开放实验乐器。可查看原稿或切换回手碟。";
             ArrangedVersion.Content = $"{profile.Keys.Length} 键谱";
-            ExportButton.Content = !enabled && profile.CanPerform ? "导出九键 MIDI" : "导出编配 MIDI";
+            ExportButton.Content = "导出编配 MIDI";
             MappingTitle.Text = $"{profile.Label} · {profile.Keys.Length} 键映射" + (s.LocalTuning ? " · 本地调音" : "");
             CalibrationButton.Content = $"实测{profile.Name}音高…";
             CalibrationButton.IsEnabled = profile.CanPerform;
             SilentPreview.IsEnabled = profile.CanPerform;
             SilentPreview.Content = profile.CanPerform ? "无按键预览" : "仅离线模拟（不发送按键）";
-            Hold.IsEnabled = profile.CanPerform;
+            Hold.IsEnabled = profile.CanPerform && profile.Trigger == "strike";
+            HoldCaption.Text = profile.Trigger == "sustain" ? "时长跟随乐谱" : "按键时长（ms）";
+            Hold.Visibility = profile.Trigger == "sustain" ? Visibility.Collapsed : Visibility.Visible;
         }
         finally { selectingInstrument = false; }
     }

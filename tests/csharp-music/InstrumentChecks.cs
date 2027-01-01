@@ -27,7 +27,9 @@ internal static class InstrumentChecks
             var test = json.RootElement;
             var source = InstrumentCatalog.Get(test.GetProperty("source").GetString()!);
             var target = InstrumentCatalog.Get(test.GetProperty("target").GetString()!);
-            Check(target.Keys.Count(k => k.Evidence == "measured") == 3 && !target.CanPerform, "推算键位不可用于游戏输出");
+            Check(target.Keys.Count(k => k.Evidence == "measured") == 15 && target.CanPerform &&
+                target.Trigger == "sustain" && target.Name == "天钿", "正式天钿须通过键位和长音核对");
+            Check(!InstrumentCatalog.Get("tiandian@preview-1").CanPerform, "旧预览定义不能直接向游戏输出");
             var input = test.GetProperty("keys").EnumerateArray().Select((k, i) =>
                 new Note(i, .4, source.Keys.Single(n => n.Key == k.GetString()).Pitch, i % 2)).ToArray();
             var raw = new Score("校验音", input, 10) { InstrumentRef = source.Ref };
@@ -65,8 +67,8 @@ internal static class InstrumentChecks
             Check(parsed.InstrumentRef == target.Ref && Math.Abs(parsed.Notes[0].Start - 1.234) < 1e-8 &&
                 Math.Abs(parsed.Notes[0].Duration - .567) < 1e-8 && parsed.Notes[0].Pitch == 60, "音符时间单位和文件推荐乐器");
             Reject(() => ScoreIO.ParseExchange(doc.Replace("milliseconds", "samples")));
-            Reject(() => ScoreIO.ParseExchange(doc.Replace(target.Revision, "wrong")));
-            var txt = "# 校验 · 洛克天钿变声器\n# RocoMusic v2\ttiandian@preview-1\tpitch\tseconds\n# 起始秒\t时长秒\t键位\t音高\t轨道\n1.234\t0.567\tF\t60\t上声部";
+            Reject(() => ScoreIO.ParseExchange(doc.Replace("\"revision\":\"1\"", "\"revision\":\"wrong\"")));
+            var txt = "# 校验 · 洛克天钿\n# RocoMusic v2\ttiandian@1\tpitch\tseconds\n# 起始秒\t时长秒\t键位\t音高\t轨道\n1.234\t0.567\tF\t60\t上声部";
             Check(ScoreIO.ParseText(txt).InstrumentRef == target.Ref, "网页按键文本与数字简谱应分别解析");
             Reject(() => ScoreIO.ParseText(txt.Replace("\tF\t", "\tR\t")));
             var legacyText = "# 校验 · 洛克手碟\n# 起始秒\t时长秒\t键位\t音高\t轨道\n1.234\t0.567\tT\t60\t上声部";
@@ -120,8 +122,9 @@ internal static class InstrumentChecks
             Check(library.Settings.Conversion == "pitch" && anonymous.Missing.Length == 3, "未知 MIDI 不继承上一首的简谱来源");
             Check(library.Items[0].Original.Notes.SequenceEqual(input), "切换另一首不得修改原始记录");
             Environment.SetEnvironmentVariable("ROCOMUSIC_INSTRUMENT_PREVIEW", "false");
-            Reject(() => ScoreIO.ParseExchange(doc));
-            Reject(() => restored.SwitchTo(target.Ref));
+            Check(ScoreIO.ParseExchange(doc).InstrumentRef == target.Ref && restored.SwitchTo(target.Ref).Profile.CanPerform,
+                "正式配置不依赖实验开关");
+            Reject(() => restored.SwitchTo("tiandian@preview-1"));
             Console.WriteLine("PASS catalog, 9/6/3 mapping, text & JSON exchange, v1 backup and independent arrangements");
         }
         finally { Environment.SetEnvironmentVariable("ROCOMUSIC_INSTRUMENT_PREVIEW", old); }

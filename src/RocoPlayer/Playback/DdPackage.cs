@@ -6,6 +6,9 @@ namespace RocoPlayer.Playback;
 internal static class DdPackage
 {
     internal const string Bundled = "ddhid.63340.dll";
+    internal const string Updated = "hid.72000.dll";
+    internal const string OriginalFolder = "drv/";
+    internal const string UpdatedFolder = "drv72000/";
     internal static readonly string[] Runtimes = ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"];
     internal static IReadOnlyDictionary<string, string> Hashes { get; } = ReadHashes();
 

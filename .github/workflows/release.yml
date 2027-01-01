@@ -32,7 +32,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           ./scripts/Test-RocoPlayer.ps1
-      - name: Build installer with DD 63340
+      - name: Build installer with DD 63340 and optional 72000 recovery
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true

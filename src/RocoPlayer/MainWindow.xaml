@@ -218,7 +218,7 @@
      <TextBlock Text="演奏" Style="{StaticResource Subhead}"/>
      <WrapPanel><StackPanel Width="145"><TextBlock Text="播放顺序" Style="{StaticResource Caption}"/><ComboBox x:Name="ModeBox" SelectionChanged="ModeChanged" AutomationProperties.Name="播放顺序"/></StackPanel>
       <StackPanel Width="116"><TextBlock Text="速度倍率" Style="{StaticResource Caption}"/><TextBox x:Name="Speed" AutomationProperties.Name="速度倍率"/></StackPanel>
-      <StackPanel Width="132"><TextBlock Text="按键时长（ms）" Style="{StaticResource Caption}"/><TextBox x:Name="Hold" AutomationProperties.Name="按键时长"/></StackPanel>
+      <StackPanel Width="132"><TextBlock x:Name="HoldCaption" Text="按键时长（ms）" Style="{StaticResource Caption}"/><TextBox x:Name="Hold" AutomationProperties.Name="按键时长"/></StackPanel>
       <StackPanel Width="112"><TextBlock Text="延迟（秒）" Style="{StaticResource Caption}"/><TextBox x:Name="Delay" AutomationProperties.Name="延迟"/></StackPanel>
       <StackPanel Width="120"><TextBlock Text="输入后端" Style="{StaticResource Caption}"/><ComboBox x:Name="Backend" AutomationProperties.Name="输入后端"/></StackPanel>
      </WrapPanel>

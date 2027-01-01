@@ -10,7 +10,9 @@ public sealed record InstrumentProfile(string Id, string Revision, string Name, 
 {
     [JsonIgnore] public string Ref => $"{Id}@{Revision}";
     [JsonIgnore] public string Label => Verified ? Name : $"{Name}（实验）";
-    [JsonIgnore] public bool CanPerform => Ref == InstrumentCatalog.Default && Verified && Trigger == "strike";
+    [JsonIgnore] public bool CanPerform => Verified && (Ref, Trigger, Voice) is
+        (InstrumentCatalog.Default, "strike", "handpan-v2") or
+        (InstrumentCatalog.TiandianRef, "sustain", "tiandian-v1");
     public override string ToString() => Label;
 
     internal Binding[] DefaultMapping() => Keys.OrderBy(k => k.Pitch).Select(k => new Binding(k.Pitch, k.Key)).ToArray();
@@ -19,7 +21,7 @@ public sealed record InstrumentProfile(string Id, string Revision, string Name, 
     {
         static bool ValidId(string value) => value is not null && Regex.IsMatch(value, "^[a-z0-9][a-z0-9-]{0,31}$");
         if (!ValidId(Id) || !ValidId(Revision) || string.IsNullOrWhiteSpace(Name) || Tonic is < 0 or > 127 ||
-            Voice is not (null or "handpan-v2") || Trigger is not ("strike" or "sustain" or "unknown") ||
+            Voice is not (null or "handpan-v2" or "tiandian-v1") || Trigger is not ("strike" or "sustain" or "unknown") ||
             Verified && Trigger == "unknown" || Keys is not { Length: > 0 } || Rows is not { Length: > 0 } ||
             Rows.Any(r => string.IsNullOrEmpty(r) || !Regex.IsMatch(r, "^[A-Z0-9]+$")) ||
             Polyphony is < 1 || Polyphony > Keys.Length ||
@@ -39,11 +41,14 @@ public static class InstrumentCatalog
 {
     private sealed record Catalog(int Schema, InstrumentProfile[] Profiles);
     public const string Default = "handpan@1";
+    public const string TiandianRef = "tiandian@1";
     private static readonly IReadOnlyDictionary<string, InstrumentProfile> Registered = Read();
     public static bool PreviewEnabled => string.Equals(Environment.GetEnvironmentVariable("ROCOMUSIC_INSTRUMENT_PREVIEW"),
         "true", StringComparison.OrdinalIgnoreCase);
     public static InstrumentProfile Handpan => Get(Default);
-    public static IEnumerable<InstrumentProfile> Available => Registered.Values.Where(p => p.Verified || PreviewEnabled);
+    public static InstrumentProfile Tiandian => Get(TiandianRef);
+    // Retain preview-1 for old documents, without listing it as another instrument.
+    public static IEnumerable<InstrumentProfile> Available => [Handpan, Tiandian];
 
     private static Dictionary<string, InstrumentProfile> Read()
     {
@@ -106,7 +111,7 @@ public sealed partial record PlayerSettings
         var store = Presets.ToDictionary(p => p.Key, p => p.Value);
         store[Instrument] = new(Mapping.ToArray(), Hold, Octave, Conversion);
         var saved = store.GetValueOrDefault(reference) ?? new(next.DefaultMapping(), 60, next.Tonic / 12 - 1,
-            next.CanPerform ? "smart" : "pitch");
+            next.Ref == InstrumentCatalog.Default ? "smart" : "pitch");
         store.Remove(reference);
         var result = this with
         {
@@ -128,7 +133,7 @@ public sealed partial record PlayerSettings
         if (source is not null) InstrumentCatalog.RequireAvailable(source);
         var next = (target ?? source) is string selected ? SwitchTo(selected) : this;
         InstrumentCatalog.RequireAvailable(next.Instrument);
-        if (conversion is null && (target is not null || source is not null || InstrumentCatalog.PreviewEnabled ||
+        if (conversion is null && (target is not null || source is not null || next.Instrument != InstrumentCatalog.Default ||
                                    next.Conversion == "notation"))
             conversion = "pitch";
         if (conversion is null) return next;
